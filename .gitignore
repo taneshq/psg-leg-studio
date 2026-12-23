@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+build/
+dist/
+.pytest_cache/
+*.edf
+*.psgleg.json
+.venv-build/
+.tools/
+*.log
+_to_delete/
+*.psgleg.versions/

@@ -1,0 +1,26 @@
+name: Mac app
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, name: Apple-silicon}
+          - {os: macos-15-intel, name: Intel}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt pytest pyedflib
+      - run: python -m pytest -q tests
+        env: {QT_QPA_PLATFORM: offscreen}
+      - run: bash packaging/build_mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PSG-Leg-Studio-${{ matrix.name }}
+          path: dist/*.dmg
