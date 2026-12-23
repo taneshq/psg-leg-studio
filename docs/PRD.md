@@ -196,6 +196,6 @@ algorithm stages with reasons, AI notes, change log. Versions live next to it in
 
 ## 12. Open questions
 
-1. Rename the app now that it reviews the whole PSG, not only legs?
+1. ~~Rename the app now that it reviews the whole PSG?~~ Decided 23 Dec 2026: keep the name PSG Leg Studio.
 2. Which pilot nights and which doctors for the first human vs algorithm study?
 3. Should a signed-off version lock editing, or only mark the report as final?
