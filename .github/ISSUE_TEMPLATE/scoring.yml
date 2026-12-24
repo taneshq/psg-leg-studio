@@ -1,0 +1,31 @@
+name: An algorithm scored something wrongly
+description: Stages, events or leg movement cause that a doctor disagrees with
+labels: ["scoring"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Do not write patient names, dates or IDs, and do not attach recordings, case files or screenshots of real patients.
+  - type: dropdown
+    id: which
+    attributes:
+      label: Which algorithm?
+      options: [Sleep stager, Leg movement, Leg cause, Apnea and hypopnea, Oxygen desaturation, Arousal, Maths tab, Other]
+    validations: {required: true}
+  - type: textarea
+    id: app
+    attributes: {label: "What did the app say?", description: "For example: periodic leg movement, N2"}
+    validations: {required: true}
+  - type: textarea
+    id: doctor
+    attributes: {label: "What do you say, and what in the signals shows it?", description: "Describe the signals in words, for example: airflow falls by half for 12 s before each movement"}
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: App version and Mac, description: Filled in when you come from the app's Help menu.}
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Patient privacy
+      options:
+        - {label: Nothing here can identify a patient., required: true}

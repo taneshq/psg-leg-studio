@@ -6,7 +6,8 @@ from psgleg import __version__, APP_NAME
 mac = sys.platform == "darwin"
 sign = os.environ.get("CODESIGN_IDENTITY") or None
 a = Analysis([os.path.join(root, "run.py")], pathex=[root],
-             hiddenimports=["psgleg.algorithms", "psgleg.events", "scipy.signal", "scipy.ndimage"],
+             datas=[(os.path.join(root, "LICENSE"), ".")],
+             hiddenimports=["PyQt6.QtNetwork", "psgleg.algorithms", "psgleg.events", "scipy.signal", "scipy.ndimage"],
              excludes=["tkinter", "matplotlib", "PyQt6.QtWebEngineCore", "PyQt6.QtQml", "PyQt6.QtQuick", "pytest", "pyedflib", "pyqtgraph"])
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=APP_NAME, console=False, upx=False,

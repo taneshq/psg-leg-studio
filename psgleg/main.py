@@ -3,7 +3,7 @@ import argparse, os, sys, traceback
 from pathlib import Path
 import numpy as np
 from .qt import QtCore, QtGui, QtWidgets, Signal, Qt
-from . import APP_NAME, __version__, algorithms, casefile, linked, report, compare
+from . import APP_NAME, __version__, algorithms, casefile, linked, online, report, compare
 from .canvas import Canvas, Overview, RULER
 from .panels import EpochPanel, ComparePanel, VersionsPanel, AiPanel
 from .maths_panel import MathsPanel
@@ -348,6 +348,14 @@ class Main(QtWidgets.QMainWindow):
         A(ai_m, "Draft report summary", lambda: self.ai_panel.draft_report())
         A(ai_m, "Find local models", lambda: self.ai_panel.find_models(), need=False)
         h = m.addMenu("Help")
+        for k, t in (("problem", "Report a problem…"), ("scoring", "An algorithm scored something wrongly…"), ("idea", "Suggest an improvement…")):
+            A(h, t, lambda k=k: self.feedback(k), need=False)
+        h.addSeparator()
+        A(h, "Check for updates…", self.check_updates, need=False)
+        self.auto_update = A(h, "Check for updates when the app opens", lambda b: self.settings.setValue("auto_update", int(b)), need=False,
+                             check=bool(int(self.settings.value("auto_update", 0))))
+        A(h, "Guide and source code on GitHub", lambda: self.browse(online.HOME), need=False)
+        h.addSeparator()
         a = A(h, f"About {APP_NAME}", self.about_box, need=False); a.setMenuRole(QtGui.QAction.MenuRole.AboutRole)
 
         tb = self.addToolBar("Main"); tb.setObjectName("main"); tb.setMovable(False)
@@ -1029,12 +1037,38 @@ class Main(QtWidgets.QMainWindow):
             t.append("Note: " + e.note)
         return "<br>".join(t)
 
+    def browse(self, url):
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl(url))
+
+    def feedback(self, kind):
+        """Opens the form in the browser. Only the app and macOS version are filled in."""
+        q = QtWidgets.QMessageBox.information(
+            self, "Feedback", "This opens a form on GitHub in your browser. You need a free GitHub account.\n\nThe form is public: do not "
+            "write patient names, dates or IDs, and do not attach recordings, case files or screenshots of real patients.",
+            QtWidgets.QMessageBox.StandardButton.Ok | QtWidgets.QMessageBox.StandardButton.Cancel)
+        if q == QtWidgets.QMessageBox.StandardButton.Ok:
+            self.browse(online.feedback_url(kind))
+
+    def check_updates(self, quiet=False):
+        """quiet: at the start of the app, say nothing unless there is a new version."""
+        def done(tag, error):
+            if tag and online.newer(tag):
+                q = QtWidgets.QMessageBox.question(self, "New version", f"PSG Leg Studio {tag.lstrip('v')} is available. You have "
+                                                   f"{__version__}.\n\nOpen the download page? Your scoring files stay where they are.")
+                if q == QtWidgets.QMessageBox.StandardButton.Yes:
+                    self.browse(f"{online.HOME}/releases/latest")
+            elif not quiet:
+                self.error("Could not check for updates", error) if error else self.statusBar().showMessage(
+                    f"You have the newest version ({__version__}).", 8000)
+        online.check(self, done)
+
     def about_box(self):
         QtWidgets.QMessageBox.about(self, APP_NAME, f"<b>{APP_NAME} {__version__}</b><p>Polysomnography review for doctors: parallel "
                                     "signals, epoch staging, labels and notes, human vs algorithm comparison, versions and local AI. "
                                     "Leg movements follow the 2026 IRLSSG/EURLSSG/WSS standards (Fulda et al., "
                                     "doi 10.1016/j.sleep.2026.109429, page proofs).</p>"
-                                    "<p>For research and software evaluation. Not a medical device.</p>")
+                                    "<p>For research and software evaluation. Not a medical device.</p>"
+                                    f"<p>Free software under the GNU GPL v3, without warranty. Source: {online.HOME}</p>")
 
 
 EXAMPLE = '''"""Template for your own detector. Copy it to a name without the leading underscore,
@@ -1101,6 +1135,8 @@ def main(argv=None):
         shutil.rmtree(data_dir() / "demo", ignore_errors=True)
         selftest(app, w)
         return 0
+    if w.auto_update.isChecked():
+        w.check_updates(quiet=True)
     if a.file:
         w.open(a.file)
     return app.exec()

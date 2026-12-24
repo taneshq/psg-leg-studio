@@ -1,28 +1,70 @@
 # PSG Leg Studio
 
-A Mac app for doctors to review polysomnography the way they read it: every signal in parallel on one time axis,
-epoch by epoch. Stage and label epochs, write notes, mark events, then compare your scoring with transparent
-algorithms that give a reason for every epoch. A local AI model explains and drafts, and named versions keep every
-stage of the review. Python and PyQt6.
+A free Mac app for doctors to view, annotate and analyse sleep studies (polysomnography, EDF files). Every signal runs in
+parallel on one time axis, epoch by epoch. Stage and label epochs, mark events, write notes, look into the maths of any
+signal, and compare your scoring with algorithms that give a reason for every epoch. Everything stays on your Mac.
 
-Research and evaluation use. It is not a medical device, and its algorithms have only been tested on synthetic data.
+**[Download the newest version](https://github.com/taneshq/psg-leg-studio/releases/latest)** ·
+[Send feedback](https://github.com/taneshq/psg-leg-studio/issues/new/choose) ·
+[Changes](docs/CHANGELOG.md) · [Requirements](docs/PRD.md)
 
-Product requirements: [docs/PRD.md](docs/PRD.md). Changes: [docs/CHANGELOG.md](docs/CHANGELOG.md).
+![Leg movement after an obstructive apnea, with airflow, effort, oxygen and EEG on one time axis (synthetic demo data)](docs/screenshot.png)
 
-## Get the Mac app
+> Research and evaluation use. **Not a medical device and not a diagnosis.** The algorithms are not clinically validated:
+> they have mainly been tested on synthetic data. The doctor decides.
 
-**With GitHub (no Mac needed to build).** Put this folder in a repository, open Actions > Mac app > Run workflow,
-then download the .dmg for Apple silicon or Intel.
+## Install
 
-**On a Mac.** Install Python 3.11 or newer, then run `bash packaging/build_mac.sh`. The .dmg appears in `dist`.
+1. Open the [newest release](https://github.com/taneshq/psg-leg-studio/releases/latest) and download the file for your Mac:
+   `arm64` for M1 or later, `x86_64` for Intel. Needs macOS 14 or newer.
+2. Open the .dmg and drag PSG Leg Studio to Applications.
+3. The app is not signed by Apple yet, so macOS blocks the first start. Open it once, then go to System Settings >
+   Privacy & Security and choose **Open Anyway**.
+4. Try it with File > Open demo recording, then open your own EDF file.
 
-Without an Apple Developer ID the app is unsigned, so macOS blocks it the first time. Open it once, then go to
-System Settings > Privacy & Security and choose Open Anyway. To give it to doctors, sign and notarise it:
-set `CODESIGN_IDENTITY` and `NOTARY_PROFILE` before the build script.
+To update, choose Help > Check for updates, download the new version and replace the old app. Your scoring files stay.
 
-**Run without packaging (Mac):** double-click `Start PSG Leg Studio.command`. `Build Mac app.command` makes the app and .dmg.
+## Feedback
 
-**On any system:** `pip install -r requirements.txt` then `python run.py`.
+Use the app's **Help** menu, or the [feedback forms](https://github.com/taneshq/psg-leg-studio/issues/new/choose): something
+does not work, an algorithm scored something wrongly, or an idea. You need a free GitHub account.
+
+**The forms are public.** Never post patient names, dates, IDs, recordings, case files or screenshots of real patients. Describe
+the signals in words instead.
+
+## How the app is developed (SDLC)
+
+Doctors' feedback drives each version. The same steps are followed every time:
+
+```mermaid
+flowchart LR
+  A[1 Feedback] --> B[2 Triage] --> C[3 Requirement] --> D[4 Design and build] --> E[5 Test] --> F[6 Review] --> G[7 Release] --> H[8 Doctors update] --> A
+```
+
+| Step | What happens | Where it is recorded |
+| --- | --- | --- |
+| 1. Feedback | A doctor reports a problem, a wrong score or an idea | [Issues](https://github.com/taneshq/psg-leg-studio/issues) |
+| 2. Triage | Wrong or lost scoring and privacy problems first, then crashes, then ideas. Posts with patient data are removed | Issue labels: `bug`, `scoring`, `enhancement` |
+| 3. Requirement | The need gets an ID and a status: Planned, Partial or Done | [docs/PRD.md](docs/PRD.md) |
+| 4. Design and build | Change on its own branch. A scoring rule states its source, and never overwrites the doctor's scoring | Branch and pull request |
+| 5. Test | Automatic tests on every pull request. A fixed bug gets a test that would have caught it | [tests](tests), [Actions](https://github.com/taneshq/psg-leg-studio/actions) |
+| 6. Review | Checklist: tests, changelog, requirement status, no patient data. Changes to scoring rules should be read by a sleep doctor | Pull request |
+| 7. Release | A version tag tests and builds the app for both Mac types, starts each built app to check it, and publishes it | [Releases](https://github.com/taneshq/psg-leg-studio/releases), [docs/CHANGELOG.md](docs/CHANGELOG.md) |
+| 8. Update | The app's update check points doctors to the new version, and the issue is closed | Help > Check for updates |
+
+**Version numbers:** 0.3.**1** fixes something, 0.**4**.0 adds something, **1**.0.0 will be the first version checked against doctors
+on real nights. **Older scoring files keep opening** in newer versions.
+
+**To release:** set the number in `psgleg/__init__.py`, update the changelog and PRD, merge to `main`, then
+`git tag -a v0.3.1 -m "PSG Leg Studio 0.3.1"` and `git push origin v0.3.1`. GitHub does the rest.
+
+## Build it yourself
+
+Install Python 3.11 or newer, then `pip install -r requirements.txt` and `python run.py`. On a Mac, double-click
+`Start PSG Leg Studio.command` to run it, or `Build Mac app.command` to make the app and .dmg in `dist`. Tests:
+`pip install pytest pyedflib`, then `QT_QPA_PLATFORM=offscreen python -m pytest -q tests`.
+
+To sign and notarise, set `CODESIGN_IDENTITY` and `NOTARY_PROFILE` before `packaging/build_mac.sh`.
 
 ## Scoring
 
@@ -126,7 +168,7 @@ in `psgleg/events.py` or common names such as "Obstructive Apnea", "Limb Movemen
 - No video.
 - The sleep stager has no AASM context rules (for example, N2 continuing until a K-complex-free arousal) yet.
 
-## Licences
+## Licence
 
-PyQt6 is GPL v3 or commercial. To ship a closed-source product, buy a PyQt licence, or install PySide6 (LGPL) instead of PyQt6:
-the app uses whichever is present, though only PyQt6 has been tested.
+[GNU General Public License v3](LICENSE), without any warranty. PyQt6 is used under the same licence. If you pass on a changed
+version of the app, you must share its source code too.

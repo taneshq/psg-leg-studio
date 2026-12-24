@@ -1,0 +1,29 @@
+name: Something does not work
+description: A crash, an error, or a file that does not open
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Do not write patient names, dates or IDs, and do not attach recordings, case files or screenshots of real patients.
+  - type: textarea
+    id: what
+    attributes: {label: "What happened?", description: ""}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: "What did you do just before?", description: ""}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: "What did you expect?", description: ""}
+    validations: {required: false}
+  - type: input
+    id: version
+    attributes: {label: App version and Mac, description: Filled in when you come from the app's Help menu.}
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Patient privacy
+      options:
+        - {label: Nothing here can identify a patient., required: true}

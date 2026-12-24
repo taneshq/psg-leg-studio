@@ -1,10 +1,25 @@
 name: Mac app
 on:
   workflow_dispatch:
+  pull_request:
   push:
+    branches: [main]
     tags: ["v*"]
+permissions:
+  contents: read
 jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt pytest pyedflib
+      - run: python -m pytest -q tests
+        env: {QT_QPA_PLATFORM: offscreen}
   build:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -16,11 +31,29 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install -r requirements.txt pytest pyedflib
-      - run: python -m pytest -q tests
-        env: {QT_QPA_PLATFORM: offscreen}
+      - name: Tag and app version must match
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/__version__ = "\(.*\)"/\1/p' psgleg/__init__.py)"
       - run: bash packaging/build_mac.sh
       - uses: actions/upload-artifact@v4
         with:
           name: PSG-Leg-Studio-${{ matrix.name }}
           path: dist/*.dmg
+          if-no-files-found: error
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: dist, merge-multiple: true}
+      - name: Publish the release with both apps
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          (cd dist && sha256sum *.dmg > SHA256SUMS.txt)
+          V="${GITHUB_REF_NAME#v}"
+          { cat packaging/release_notes.md; echo; awk -v v="## $V " 'index($0, v) == 1 {on=1; next} /^## / {on=0} on' docs/CHANGELOG.md; } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "PSG Leg Studio $V" --notes-file notes.md

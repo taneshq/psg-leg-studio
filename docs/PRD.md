@@ -43,7 +43,7 @@ versions of the scoring, compare them and go back to any of them.
 3. **Every algorithm explains itself, per epoch.** A stage comes with the measurements and the rule that
    produced it ("delta 38 % of the epoch, at least 20 %: N3").
 4. **Local first.** Recordings, scoring and AI stay on the Mac. The AI runs through a local model (Ollama).
-   Nothing is uploaded.
+   Nothing is uploaded. The update check and feedback forms carry only the app and macOS version.
 5. **Nothing is lost.** Unlimited undo in a session, a change log written into the scoring file, and named
    versions that form a hash chain, so a later edit to an old version can be detected.
 6. **Plain files.** EDF in, JSON and CSV out. The doctor can open the scoring without this app.
@@ -149,6 +149,16 @@ Status: **Done** (in the app and tested), **Partial**, **Planned**.
 | D4 | Compare algorithms with doctors over a folder of cases (`python -m psgleg.casefile`) | Done |
 | D5 | Agreed way for doctors to hand cases over | Planned |
 
+### Feedback and updates
+
+| ID | Requirement | Status |
+| --- | --- | --- |
+| U1 | Feedback from the Help menu, on public forms that warn against patient data | Done |
+| U2 | Check for a new version on request, or at start if switched on | Done |
+| U3 | Every version tag is tested, built for both Mac types and released automatically | Done |
+| U4 | App signed and notarised by Apple, so it opens without a warning | Planned |
+| U5 | Feedback without a GitHub account | Planned |
+
 ### AI
 
 | ID | Requirement | Status |
@@ -185,7 +195,7 @@ Status: **Done** (in the app and tested), **Partial**, **Planned**.
 - Epoch agreement and kappa between doctor and stager, per stage, on the pilot nights.
 - Share of algorithm events the doctor accepts unchanged (precision in use).
 - How often the AI explanation is rated useful (thumbs in a later version).
-- Zero data leaving the Mac (checked in the network log during the pilot).
+- Zero patient data leaving the Mac (checked in the network log during the pilot).
 
 ## 9. Non-goals for now
 

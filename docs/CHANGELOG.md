@@ -18,6 +18,10 @@ Every change to the app gets an entry here, and the PRD status column is updated
   permission: stages, events, what the doctor changed in each algorithm's marks, leg movement evidence and
   judgements, algorithm settings, and the signals as a de-identified EDF. Notes are left out unless included on purpose.
 - `python -m psgleg.casefile FOLDER` compares the algorithms with the doctors over a folder of cases.
+- **Feedback and updates** (Help menu, `online.py`). Three feedback forms on GitHub (problem, wrong scoring, idea) and a
+  check for new versions. Only the app and macOS version go along, never a recording, scoring or note. The check at start is
+  off until switched on.
+- First public release: GPL v3 licence, issue forms, and automatic builds for Apple silicon and Intel on every version tag.
 - View "Leg movement cause": legs, breathing, oxygen, pulse and two EEG signals.
 - Recognises DX1-DX2, SX1-SX2 and EMG1-EMG2 (CAP Sleep Database) as right leg, left leg and chin.
 - The report shows the doctor's conclusion and judgements. The event CSV has a new last column, `doctor_cause`.
@@ -29,7 +33,7 @@ Every change to the app gets an entry here, and the PRD status column is updated
 - The arousal detector could take the square root of a tiny negative number on real EEG and lose those samples.
 
 ### Tests
-- 55 tests, 11 of them new. Also tried on one real recording (CAP Sleep Database brux1: legs and EEG, no airflow).
+- 57 tests, 13 of them new. Also tried on one real recording (CAP Sleep Database brux1: legs and EEG, no airflow).
   The breathing rules have so far only been tried on synthetic data.
 
 ## 0.2.0 (23 Dec 2026): PSG review for doctors
