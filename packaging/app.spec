@@ -17,4 +17,5 @@ coll = COLLECT(exe, a.binaries, a.datas, name=APP_NAME, upx=False)
 if mac:
     app = BUNDLE(coll, name=APP_NAME + ".app", icon=os.path.join(SPECPATH, "icon.png"),
                  bundle_identifier=os.environ.get("BUNDLE_ID", "ai.somnalab.psglegstudio"), version=__version__,
-                 info_plist={"NSHighResolutionCapable": True, "LSApplicationCategoryType": "public.app-category.medical"})
+                 info_plist={"NSHighResolutionCapable": True, "LSMinimumSystemVersion": "14.4",      # bundled numpy and scipy need it
+                              "LSApplicationCategoryType": "public.app-category.medical"})

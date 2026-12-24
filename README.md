@@ -16,7 +16,7 @@ signal, and compare your scoring with algorithms that give a reason for every ep
 ## Install
 
 1. Open the [newest release](https://github.com/taneshq/psg-leg-studio/releases/latest) and download the file for your Mac:
-   `arm64` for M1 or later, `x86_64` for Intel. Needs macOS 14 or newer.
+   `arm64` for M1 or later, `x86_64` for Intel. Needs macOS 14.4 or newer.
 2. Open the .dmg and drag PSG Leg Studio to Applications.
 3. The app is not signed by Apple yet, so macOS blocks the first start. Open it once, then go to System Settings >
    Privacy & Security and choose **Open Anyway**.
