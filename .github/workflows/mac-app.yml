@@ -13,12 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
+        with: {python-version: "3.12", cache: pip}
       - run: pip install -r requirements.txt pytest pyedflib
       - run: python -m pytest -q tests
         env: {QT_QPA_PLATFORM: offscreen}
   build:
-    needs: test
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
@@ -30,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
+        with: {python-version: "3.12", cache: pip}
       - name: Tag and app version must match
         if: startsWith(github.ref, 'refs/tags/v')
         run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/__version__ = "\(.*\)"/\1/p' psgleg/__init__.py)"
@@ -41,7 +40,7 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
   release:
-    needs: build
+    needs: [test, build]      # nothing is published unless the tests and both builds pass
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
