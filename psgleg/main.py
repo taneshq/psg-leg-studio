@@ -4,10 +4,11 @@ from pathlib import Path
 import numpy as np
 from .qt import QtCore, QtGui, QtWidgets, Signal, Qt
 from . import APP_NAME, __version__, algorithms, casefile, linked, online, report, compare
-from .canvas import Canvas, Overview, RULER
+from .canvas import Canvas, Overview, RULER, STAGE_BACK
 from .panels import EpochPanel, ComparePanel, VersionsPanel, AiPanel
 from .maths_panel import MathsPanel
 from .legs_panel import LegsPanel
+from .stage_panel import StagePanel
 from .case_dialog import CaseDialog
 from .demo import ensure_demo
 from .edf import EdfError, ROLES
@@ -120,6 +121,8 @@ class Main(QtWidgets.QMainWindow):
         self.canvas.message.connect(lambda t: self.statusBar().showMessage(t, 9000))
         self.canvas.menu.connect(self.event_menu)
         self.canvas.moved.connect(self.on_move)
+        self.canvas.zoomed.connect(self.on_zoom)
+        self.canvas.focused.connect(self.fill_tree)
         self.canvas.picked.connect(lambda lab: self.maths_panel.set_signal(lab))
         self.group = QtGui.QUndoGroup(self)
         self._after = []        # calls waiting for the running task to end
@@ -168,6 +171,7 @@ class Main(QtWidgets.QMainWindow):
         self.tabs = QtWidgets.QTabWidget()
         self.tabs.setUsesScrollButtons(True)
         self.epoch_panel = self.add_tab(EpochPanel(self), "Epoch")
+        self.stage_panel = self.add_tab(StagePanel(self), "Why stage")
         self.events_page = self.add_tab(QtWidgets.QWidget(), "Events")
         self.legs_panel = self.add_tab(LegsPanel(self), "Leg cause")
         self.maths_panel = self.add_tab(MathsPanel(self), "Maths")
@@ -195,7 +199,8 @@ class Main(QtWidgets.QMainWindow):
         self.filter = QtWidgets.QComboBox()
         self.filter.addItems(["All events", "Waiting for review", "Leg movements", "Breathing", "Arousals", "Other movements", "Rejected"])
         self.filter.currentIndexChanged.connect(lambda _: self.fill_events())
-        self.list = self.table(["Time", "Event", "Length", "Class", "Status"])
+        self.list = self.table(["No.", "Time", "Length", "Class", "Status"])
+        self.list.cellClicked.connect(self.on_epoch_row)
         self.list.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list.itemSelectionChanged.connect(self.on_row)
         r = QtWidgets.QHBoxLayout()
@@ -283,7 +288,7 @@ class Main(QtWidgets.QMainWindow):
 
         e = m.addMenu("Edit")
         self.undo_a, self.redo_a = self.group.createUndoAction(self, "Undo"), self.group.createRedoAction(self, "Redo")
-        self.undo_a.setShortcuts(SK.Undo); self.redo_a.setShortcuts([QtGui.QKeySequence("Ctrl+Shift+Z"), QtGui.QKeySequence("Ctrl+Y")])
+        self.undo_a.setShortcuts(SK.Undo); self.redo_a.setShortcuts([QtGui.QKeySequence("Ctrl+Shift+Z")])
         e.addAction(self.undo_a); e.addAction(self.redo_a); e.addSeparator()
         A(e, "Accept event", lambda: self.review("accepted"), ["Return", "Enter"])
         A(e, "Reject event", lambda: self.review("rejected"), "X")
@@ -308,6 +313,7 @@ class Main(QtWidgets.QMainWindow):
             A(st, lab, lambda s=s: self.stage(s), k)
         ep = m.addMenu("Epoch")
         A(ep, "Note for this epoch", self.edit_epoch_note, "Ctrl+Shift+N")
+        A(ep, "Why this stage? All AASM rules", lambda: self.show_tab(self.stage_panel), "Ctrl+Y")
         A(ep, "Next disagreement with the algorithm", lambda: self.step_disagreement(1), "G")
         A(ep, "Previous disagreement", lambda: self.step_disagreement(-1), "Shift+G")
         A(ep, "Fill unscored epochs from the algorithm", self.copy_stages)
@@ -320,12 +326,20 @@ class Main(QtWidgets.QMainWindow):
         A(v, "Forward one second", lambda: self.canvas.goto(self.canvas.t0 + 1), "Shift+Right")
         A(v, "Back one second", lambda: self.canvas.goto(self.canvas.t0 - 1), "Shift+Left")
         v.addSeparator()
+        A(v, "Zoom in", lambda: self.canvas.zoom(1.5), ["Ctrl++", "Ctrl+="])
+        A(v, "Zoom out", lambda: self.canvas.zoom(1 / 1.5), "Ctrl+-")
+        A(v, "Back to one epoch (30 s)", self.zoom_reset, "Ctrl+0")
+        A(v, "Zoom to the chosen event", self.zoom_event, "Ctrl+Shift+E")
+        self.zoom_a = A(v, "Drag to zoom", self.set_zoom_tool, "Z", check=False)
+        A(v, "Enlarge the chosen signal, or show all again", lambda: self.canvas.focus(self.canvas.channel), "E")
+        v.addSeparator()
         A(v, "Fit all signals on screen", self.canvas.fit, "F")
-        A(v, "Taller signals", lambda: self.canvas.set_lane(self.canvas.lane * 1.25), ["Ctrl++", "Ctrl+="])
-        A(v, "Shorter signals", lambda: self.canvas.set_lane(self.canvas.lane / 1.25), "Ctrl+-")
+        A(v, "Taller signals", lambda: self.canvas.set_lane(self.canvas.lane * 1.25), "Ctrl+Alt+=")
+        A(v, "Shorter signals", lambda: self.canvas.set_lane(self.canvas.lane / 1.25), "Ctrl+Alt+-")
         A(v, "Increase gain of the chosen signal", lambda: self.canvas.scale_channel(1.4), ["Up", "+", "="])
         A(v, "Decrease gain of the chosen signal", lambda: self.canvas.scale_channel(1 / 1.4), ["Down", "-"])
         v.addSeparator()
+        A(v, "Show the waves the AASM stager found", lambda b: self.flag("waves", b), need=False, check=True)
         A(v, "Shade events across all signals", lambda b: self.flag("links", b), need=False, check=True)
         A(v, "Show raw signals without filters", lambda b: self.flag("raw", b), need=False, check=False)
         nm = v.addMenu("Mains filter (view only)"); g = QtGui.QActionGroup(self)
@@ -364,11 +378,17 @@ class Main(QtWidgets.QMainWindow):
         tb.addWidget(QtWidgets.QLabel(" Mark: ")); tb.addWidget(self.tool)
         tb.addSeparator()
         self.win = QtWidgets.QComboBox()
-        for s, lab in ((5, "5 s"), (10, "10 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min")):
+        for s, lab in ((1, "1 s"), (2, "2 s"), (5, "5 s"), (10, "10 s"), (30, "30 s"), (60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min")):
             self.win.addItem(lab, s)
-        self.win.setCurrentIndex(2)
-        self.win.currentIndexChanged.connect(lambda _: self.canvas.set_window(self.win.currentData()))
+        self.win.setCurrentIndex(self.win.findData(30))
+        self.win.currentIndexChanged.connect(lambda i: i >= 0 and self.canvas.set_window(self.win.currentData()))
         tb.addWidget(QtWidgets.QLabel(" Page length: ")); tb.addWidget(self.win)
+        for t, tip, f in (("Zoom −", "Show more time (Cmd -)", lambda: self.canvas.zoom(1 / 1.5)),
+                          ("Zoom +", "Show less time (Cmd +). Also: pinch, or Cmd and scroll", lambda: self.canvas.zoom(1.5)),
+                          ("30 s", "Back to one epoch (Cmd 0)", self.zoom_reset)):
+            b = tb.addAction(t); b.setToolTip(tip); b.triggered.connect(lambda _=False, f=f: f()); self.needs.append(b)
+        self.zoom_a.setIconText("Drag to zoom"); tb.addAction(self.zoom_a)
+        tb.addSeparator()
         for t, d in (("Previous", -1), ("Next", 1)):
             b = tb.addAction(t); b.triggered.connect(lambda _=False, d=d: self.page(d)); self.needs.append(b)
         b = tb.addAction("Fit all signals"); b.triggered.connect(lambda: self.canvas.fit()); self.needs.append(b)
@@ -381,7 +401,7 @@ class Main(QtWidgets.QMainWindow):
         cp, vp, ap = self.compare_panel, self.versions_panel, self.ai_panel
         for w in (self.run_btn, self.cmp_btn, self.avg_btn, self.pdf_btn, self.tool, self.win, self.view, *self.ev_btns,
                   cp.run_btn, cp.copy_btn, vp.save_btn, vp.restore_btn, ap.explain_btn, ap.report_btn, self.epoch_panel,
-                  self.legs_panel, self.maths_panel):
+                  self.legs_panel, self.maths_panel, self.stage_panel):
             w.setEnabled(on)
 
     # --- files -------------------------------------------------------------------------
@@ -629,6 +649,30 @@ class Main(QtWidgets.QMainWindow):
         setattr(self.canvas, k, v)
         self.canvas.refresh()
 
+    def on_zoom(self):
+        """Keeps the page length box in step with zooming: a listed length, or the length itself."""
+        w = self.canvas.win
+        self.win.blockSignals(True)
+        self.win.setPlaceholderText(f"{w:.1f} s" if w < 60 else f"{w / 60:.1f} min")
+        self.win.setCurrentIndex(next((i for i in range(self.win.count()) if abs(self.win.itemData(i) - w) < 1e-6), -1))
+        self.win.blockSignals(False)
+
+    def zoom_reset(self):
+        c = self.canvas
+        t = c.sel.start if c.sel and c.t0 <= c.sel.start < c.t0 + c.win else c.t0 + c.win / 2
+        c.show_window(t // EPOCH * EPOCH, EPOCH)
+
+    def zoom_event(self):
+        e = self.canvas.sel
+        if e:
+            self.canvas.show_span(e.start - max(2, e.duration), e.end + max(2, e.duration), e.channel)
+        else:
+            self.statusBar().showMessage("Select an event first.", 4000)
+
+    def set_zoom_tool(self, on):
+        self.canvas.zoom_tool = on
+        self.statusBar().showMessage("Drag across the signals to zoom in. Press Z to go back to marking." if on else "Dragging marks events again.", 8000)
+
     def page(self, d): self.canvas.goto(self.canvas.t0 + d * self.canvas.win)
 
     def goto_epoch(self, i):
@@ -822,7 +866,7 @@ class Main(QtWidgets.QMainWindow):
     def run_stager(self):
         if not self.s:
             return
-        a = self.algos["stage_rules"]
+        a = self.algos["stage_aasm"]
         p = ({k: b.value() for k, b in self.boxes.items()} if self.algo.currentData() == a.id
              else {q.key: q.default for q in a.params})
         s = self.s
@@ -831,12 +875,14 @@ class Main(QtWidgets.QMainWindow):
     def staged(self, st):
         self.s.set_algo_staging(st)
         g = compare.stage_agreement(self.s.stages, st.stages)
-        self.show_tab(self.compare_panel)
+        if not self.on_tab(self.stage_panel):
+            self.show_tab(self.compare_panel)
+        self.refresh_panels()
         self.statusBar().showMessage(f"{st.name}: {len(st.stages)} epochs staged, each with its reason. "
                                      f"{len(g.disagreements)} differ from yours.", 10000)
 
     def run_all(self):
-        s, use = self.s, [self.algos[k] for k in ("lm_envelope", "resp_amplitude", "desat", "arousal_eeg", "stage_rules")]
+        s, use = self.s, [self.algos[k] for k in ("lm_envelope", "resp_amplitude", "desat", "arousal_eeg", "stage_aasm")]
 
         def work(pr):
             out = []
@@ -922,11 +968,11 @@ class Main(QtWidgets.QMainWindow):
         self.redraw.start()
 
     def on_move(self):
-        if self.on_tab(self.epoch_panel) or self.on_tab(self.maths_panel):
+        if self.on_tab(self.epoch_panel) or self.on_tab(self.maths_panel) or self.on_tab(self.stage_panel):
             self.redraw.start()
 
     def on_select(self, e):
-        if e and not any(map(self.on_tab, (self.events_page, self.linked_page, self.maths_panel, self.legs_panel))):
+        if e and not any(map(self.on_tab, (self.events_page, self.linked_page, self.maths_panel, self.legs_panel, self.stage_panel))):
             self.show_tab(self.linked_page)
         elif self.on_tab(self.events_page):
             self.mark_row()
@@ -958,17 +1004,32 @@ class Main(QtWidgets.QMainWindow):
         cls = {p.id: m.label() for m in self.s.result().moves for p in m.parts}
         ev = [e for e in self.s.sorted() if test(e)]
         self.list.blockSignals(True)
-        self.list.setRowCount(len(ev))
+        rows, last = [], None               # a heading row before the events of each epoch
+        for e in ev:
+            k = int(e.start // EPOCH)
+            if k != last:
+                rows.append(k); last = k
+            rows.append(e)
+        self.list.clearSpans(); self.list.setRowCount(len(rows))
+        number, STAGE = self.s.event_numbers(), {"W": "Wake", "R": "REM", "?": "not staged"}
         words = {"auto": "to review", "manual": "doctor", "accepted": "accepted", "rejected": "rejected"}
-        for i, e in enumerate(ev):
-            for j, t in enumerate((self.s.rec.clock(e.start), TYPES[e.type][0].split(" (")[0] + (f" {e.side}" if e.side else ""),
+        for i, e in enumerate(rows):
+            if isinstance(e, int):
+                st, n = self.s.stages[e], sum(int(x.start // EPOCH) == e for x in ev)
+                it = QtWidgets.QTableWidgetItem(f"Epoch {e + 1}  ·  {STAGE.get(st, st)}  ·  {self.s.rec.clock(e * EPOCH)}  ·  {n} event{'s' * (n > 1)}")
+                it.setFlags(Qt.ItemFlag.ItemIsEnabled); it.setData(Qt.ItemDataRole.UserRole + 1, e)
+                it.setBackground(QtGui.QColor(STAGE_BACK.get(st, "#dfe4ea"))); it.setForeground(QtGui.QColor("#1d2733"))
+                f = it.font(); f.setBold(True); it.setFont(f)
+                self.list.setItem(i, 0, it); self.list.setSpan(i, 0, 1, 5)
+                continue
+            for j, t in enumerate((f"{e.type}{' ' + e.side if e.side else ''} {number.get(e.id, '')}".strip(), self.s.rec.clock(e.start),
                                    f"{e.duration:.1f} s", cls.get(e.id, ""), "imported" if e.source == "import" and e.status == "manual" else words[e.status])):
                 it = QtWidgets.QTableWidgetItem(t)
                 if j == 0:
                     it.setData(Qt.ItemDataRole.UserRole, e.id)
-                it.setToolTip(e.note)
+                it.setToolTip(TYPES[e.type][0] + (f"\n{e.note}" if e.note else ""))
                 self.list.setItem(i, j, it)
-        for j, w in enumerate((58, 116, 48, 58)):
+        for j, w in enumerate((92, 64, 54, 66)):
             self.list.setColumnWidth(j, w)
         self.list.blockSignals(False)
         self.mark_row()
@@ -983,6 +1044,11 @@ class Main(QtWidgets.QMainWindow):
                         self.list.selectRow(i)
                         break
         self.list.blockSignals(False)
+
+    def on_epoch_row(self, row, _):
+        k = self.list.item(row, 0).data(Qt.ItemDataRole.UserRole + 1) if self.list.item(row, 0) else None
+        if k is not None:
+            self.goto_epoch(k)
 
     def on_row(self):
         r = self.list.selectionModel().selectedRows()
@@ -1015,7 +1081,7 @@ class Main(QtWidgets.QMainWindow):
 
     def describe(self, e):
         s, r = self.s, self.s.result()
-        t = [f"<b>{TYPES[e.type][0]}</b> on {e.channel or 'no signal'}, {s.rec.clock(e.start)}, {e.duration:.2f} s"]
+        t = [f"<b>{TYPES[e.type][0]} {s.event_numbers().get(e.id, '')}</b>, epoch {int(e.start // EPOCH) + 1}, on {e.channel or 'no signal'}, {s.rec.clock(e.start)}, {e.duration:.2f} s"]
         m = next((m for m in r.moves if any(p.id == e.id for p in m.parts)), None)
         if m:
             t.append(f"Class: <b>{m.label()}</b>" + (", bilateral" if m.bilateral else ", one leg")

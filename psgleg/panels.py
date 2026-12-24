@@ -69,7 +69,7 @@ class EpochPanel(Panel):
 
     def __init__(self, main):
         super().__init__(main)
-        self.head, self.reason, self.facts = label(), label(), label()
+        self.head, self.reason, self.facts, self.inside = label(), label(), label(), label()
         self.facts.setStyleSheet("color: #5f6b7a")
         box = QtWidgets.QGroupBox("Labels")
         g = QtWidgets.QGridLayout(box)
@@ -87,12 +87,13 @@ class EpochPanel(Panel):
         save = QtWidgets.QPushButton("Save note"); save.clicked.connect(self.save_note)
         prev = QtWidgets.QPushButton("◀ Disagreement"); prev.clicked.connect(lambda: self.main.step_disagreement(-1))
         nxt = QtWidgets.QPushButton("Disagreement ▶"); nxt.clicked.connect(lambda: self.main.step_disagreement(1))
+        why = QtWidgets.QPushButton("Why this stage? All AASM rules"); why.clicked.connect(lambda: self.main.show_tab(self.main.stage_panel))
         ask = QtWidgets.QPushButton("Ask AI about this epoch"); ask.clicked.connect(lambda: self.main.ai_panel.explain_epoch())
         r1 = QtWidgets.QHBoxLayout(); r1.addWidget(save); r1.addStretch(1)
         r2 = QtWidgets.QHBoxLayout(); r2.addWidget(prev); r2.addWidget(nxt)
-        for w in (self.head, self.reason, self.facts, box, QtWidgets.QLabel("<b>Note</b>"), self.note):
+        for w in (self.head, self.reason, self.facts, self.inside, box, QtWidgets.QLabel("<b>Note</b>"), self.note):
             self.lay.addWidget(w)
-        self.lay.addLayout(r1); self.lay.addLayout(r2); self.lay.addWidget(ask); self.lay.addStretch(1)
+        self.lay.addLayout(r1); self.lay.addLayout(r2); self.lay.addWidget(why); self.lay.addWidget(ask); self.lay.addStretch(1)
         self.shown = None        # epoch whose note is in the editor
 
     def refresh(self):
@@ -112,11 +113,20 @@ class EpochPanel(Panel):
             f = st.features[i]
             parts = [f"{k} {f[k] * 100:.0f}%" for k in ("delta", "theta", "alpha", "sigma", "beta")]
             parts.append(f"slow waves {f['slow_waves'] * 100:.0f}%")
-            parts += [f"{n} {f[k]:.1f}x median" for k, n in (("chin", "chin"), ("eog", "eyes")) if f.get(k) is not None]
+            if "n2_signs" in f:
+                parts += [f"alpha rhythm {f['alpha_rhythm'] * 100:.0f}%", f"spindles {sum(f['spindles'])}", f"K-complexes {sum(f['k'])}"]
+                parts += [f"eye movements {f['rem']}"] if f["rem"] is not None else []
+                parts += [f"chin {f['chin']:.1f}x relaxed"] if f["low_tone"] is not None else ["chin not usable"]
+            else:
+                parts += [f"{n} {f[k]:.1f}x median" for k, n in (("chin", "chin"), ("eog", "eyes")) if f.get(k) is not None]
             self.facts.setText(" · ".join(parts))
         else:
             self.reason.setText("Run the sleep stager (Compare tab) to see the algorithm's stage and reason.")
             self.facts.setText("")
+        num = s.event_numbers()
+        here = [f"{e.type} {num[e.id]} ({e.start - i * EPOCH:.0f} to {e.end - i * EPOCH:.0f} s)" for e in s.sorted()
+                if e.id in num and e.end > i * EPOCH and e.start < (i + 1) * EPOCH]
+        self.inside.setText("<b>Events in this epoch:</b> " + (", ".join(here) or "none"))
         have = s.epoch_labels.get(i, [])
         for name, c in self.checks.items():
             c.blockSignals(True); c.setChecked(name in have); c.blockSignals(False)

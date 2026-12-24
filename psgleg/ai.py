@@ -53,8 +53,13 @@ def epoch_prompt(facts: dict) -> str:
     if facts.get("features"):
         f = facts["features"]
         bands = ", ".join(f"{k} {v * 100:.0f}%" for k, v in f.items() if k in ("delta", "theta", "alpha", "sigma", "beta"))
-        lines.append(f"EEG relative power: {bands}. Slow waves over 75 µV: {f.get('slow_waves', 0) * 100:.0f}% of the epoch. "
-                     f"Chin tone: {f.get('chin')}x night median. Eye movement: {f.get('eog')}x night median.")
+        lines.append(f"EEG relative power: {bands}. Slow waves over 75 µV: {f.get('slow_waves', 0) * 100:.0f}% of the epoch.")
+        if "n2_signs" in f:
+            lines.append(f"Alpha rhythm: {f['alpha_rhythm'] * 100:.0f}% of the epoch. Spindles: {sum(f['spindles'])}. K-complexes: {sum(f['k'])}. "
+                         f"Rapid eye movements: {f['rem']}. Chin tone: "
+                         + ("not usable" if f["low_tone"] is None else f"{f['chin']}x the night's most relaxed level") + ".")
+        else:
+            lines.append(f"Chin tone: {f.get('chin')}x night median. Eye movement: {f.get('eog')}x night median.")
     if facts.get("labels"):
         lines.append("Doctor's epoch labels: " + ", ".join(facts["labels"]) + ".")
     if facts.get("note"):

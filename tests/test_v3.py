@@ -125,7 +125,7 @@ def test_save_case_and_shared_copy(w, app, edf, tmp_path):
     ch = next(c for c in d["corrections"] if c["result"] == "changed")
     assert ch["doctor_mark"]["end"] - ch["algorithm_mark"]["end"] == pytest.approx(.4)
     assert d["conclusion"] == {"conclusion": "both", "confidence": "high"} and d["epoch_labels"] == {"3": ["Uncertain"]}
-    assert d["algorithm_settings"]["lm_envelope"]["onset"] == 8 and d["algorithm_stages"]["stage_rules"]["reasons"]
+    assert d["algorithm_settings"]["lm_envelope"]["onset"] == 8 and d["algorithm_stages"]["stage_aasm"]["reasons"]
     f.extract("signals.edf", tmp_path)
     r = Recording(tmp_path / "signals.edf")
     assert (r.start.year, r.start.month, r.start.day) == (1985, 1, 1) and r.start.time() == s.rec.start.time()

@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Product | PSG Leg Studio, a Mac app for reviewing and annotating polysomnography (PSG) recordings |
-| Version of this document | 2.1, 25 Dec 2026, written for app 0.3.0 |
+| Version of this document | 2.2, 25 Dec 2026, written for app 0.4.0 |
 | Owner | SomnaLab founder |
 | Status | Working draft. The status column in section 7 is updated with every release, as the CHANGELOG is. |
 
@@ -92,6 +92,9 @@ Status: **Done** (in the app and tested), **Partial**, **Planned**.
 | V4 | Per-signal gain, lane height, display filters, mains notch, raw view | Done |
 | V5 | Signal presets (all, legs, breathing, sleep and arousal) and per-signal roles | Done |
 | V6 | Overview shows doctor and algorithm hypnograms together | Done |
+| V9 | **Free zoom in time** to 0.5 s: pinch, Cmd and scroll, buttons, keys, drag to zoom, double-click an event | Done |
+| V10 | Enlarge one signal to the whole view and back; height per signal by scrolling | Done |
+| V11 | **Every epoch numbered and separated** in the ruler, on the signals and along the night | Done |
 | V7 | BDF, EDF+D and vendor formats | Planned |
 | V8 | Synchronised video | Planned |
 
@@ -104,6 +107,7 @@ Status: **Done** (in the app and tested), **Partial**, **Planned**.
 | A3 | Notes on events | Done |
 | A4 | **Epoch labels** from a list (artefact, uncertain, arousal-rich, teaching case, REM without atonia, and more) and custom labels | Done |
 | A5 | **Epoch notes** in free text, shown in the epoch ruler and the compare table | Done |
+| A7 | **Events numbered** by type through the night, and grouped by epoch in the list and the CSV | Done |
 | A6 | Import scoring from EDF+ annotations and CSV; export CSV | Done |
 
 ### Algorithms and comparison
@@ -118,6 +122,9 @@ Status: **Done** (in the app and tested), **Partial**, **Planned**.
 | G6 | Human vs algorithm events for every event type (sensitivity, precision, F1) | Done |
 | G7 | Copy algorithm stages into unscored epochs only, as one undoable step | Done |
 | G8 | Add own algorithms from a folder | Done |
+| G10 | **Why this stage**: every AASM rule for Wake, N1, N2, N3 and REM per epoch, measured value, met or not, why not the others | Done |
+| G11 | Waves behind a stage (alpha, spindles, K-complexes, slow waves, eye movements) marked on the signals | Done |
+| G12 | Stager measured against human scoring (Sleep-EDF, healthy people): kappa 0.58 on 10 unseen nights. Patients not yet tried | Partial |
 | G9 | Validated staging model (trained on Sleep-EDF / SomnaScore data) | Planned |
 
 ### Leg movement cause
@@ -213,7 +220,8 @@ psgleg/
   session.py     One recording and its scoring: undo, log, save, import, export
   versions.py    Named versions, hash chain, diff, restore
   algorithms.py  Event detectors and agreement
-  staging.py     Explainable rule-based sleep stager
+  aasm.py        Wave detectors, AASM rules in order, and the reasons for and against each stage
+  staging.py     Older band power stager
   compare.py     Human vs algorithm statistics
   rules.py       Leg movement rules (2026 standards)
   ai.py          Local model client and prompts
@@ -236,7 +244,7 @@ algorithm stages with reasons, leg causes, case conclusion, algorithm settings, 
 
 | Risk | Mitigation |
 | --- | --- |
-| The rule-based stager is mistaken for a validated scorer | Labelled "not validated" everywhere; its reasons are visible; planned validation on Sleep-EDF (G9) |
+| The rule-based stager is mistaken for a validated scorer | Labelled "not validated" everywhere; its reasons are visible; measured agreement is stated (G12), and it is weak for N1, N3 and REM |
 | Leg cause patterns are read as a diagnosis, or are wrong on real nights | The tab says RLS is diagnosed from the history; evidence is shown; only tried on synthetic breathing so far (L5) |
 | A shared case identifies a patient | Header, date and annotations removed, notes opt-in, permission required. Signals themselves stay sensitive: store them securely |
 | AI states something wrong with confidence | Gets only measured facts, output is a draft, the doctor edits and accepts |

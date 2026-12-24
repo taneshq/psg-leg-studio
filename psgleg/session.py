@@ -107,7 +107,7 @@ class Session(QtCore.QObject):
         self.undo = QtGui.QUndoStack(self)
         self.dirty = False
         self.file = Path(path).with_suffix(".psgleg.json")
-        self._result = None
+        self._result = self._numbers = None
         if self.file.exists():
             self.load(self.file)
 
@@ -123,7 +123,7 @@ class Session(QtCore.QObject):
             entry["stages"] = stages
         entry.update(extra)
         self.audit.append(entry)
-        self.dirty, self._result = True, None
+        self.dirty, self._result, self._numbers = True, None, None
         self.changed.emit()
 
     def swap(self, text, remove=(), add=()):
@@ -174,6 +174,7 @@ class Session(QtCore.QObject):
 
     # --- algorithm stages ------------------------------------------------------
     def set_algo_staging(self, st: Staging):
+        self.algo_stages.pop(st.algo, None)         # the last one run comes last
         self.algo_stages[st.algo] = st
         self.touched(f"Run {st.name}")
 
@@ -265,6 +266,16 @@ class Session(QtCore.QObject):
             self._result = rules.analyse(self.events.values(), self.stages, EPOCH, self.rec.duration)
         return self._result
 
+    def event_numbers(self) -> dict:
+        """{event id: number}: each kind counted from 1 through the night. Rejected marks have no number."""
+        if self._numbers is None:
+            n, self._numbers = {}, {}
+            for e in self.sorted():
+                if e.status != "rejected":
+                    n[e.type] = n.get(e.type, 0) + 1
+                    self._numbers[e.id] = n[e.type]
+        return self._numbers
+
     def sorted(self):
         return sorted(self.events.values(), key=lambda e: (e.start, e.end))
 
@@ -299,7 +310,7 @@ class Session(QtCore.QObject):
         for c in self.rec.channels:
             c.role = d.get("roles", {}).get(c.label, c.role)
         self.undo.clear()
-        self.dirty, self._result = False, None
+        self.dirty, self._result, self._numbers = False, None, None
 
     def import_marks(self, marks, what):
         """marks: (start, duration, text, channel). Returns (events, epochs, skipped texts)."""
@@ -355,14 +366,14 @@ class Session(QtCore.QObject):
             w = csv.writer(f)
             w.writerow(["start", "end", "duration", "clock", "type", "channel", "side", "status", "source", "stage",
                         "class", "bilateral", "arousal", "respiratory_related", "PLM_excluding_rr", "PLM_including_rr",
-                        "interval_excluding_rr", "interval_including_rr", "note", "doctor_cause"])
+                        "interval_excluding_rr", "interval_including_rr", "note", "doctor_cause", "number", "epoch"])
             for e in self.sorted():
                 m = info.get(e.id)
                 k = int(e.start // EPOCH)
                 w.writerow([f"{e.start:.3f}", f"{e.end:.3f}", f"{e.duration:.3f}", self.rec.clock(e.start), e.type,
                             e.channel, e.side, e.status, e.source, self.stages[k] if k < len(self.stages) else "?"]
                            + ([m.label(), m.bilateral, m.arousal, m.rr, bool(m.plm_excl), bool(m.plm_incl),
-                               num(m.imi_excl), num(m.imi_incl)] if m else [""] * 8) + [e.note, e.cause])
+                               num(m.imi_excl), num(m.imi_incl)] if m else [""] * 8) + [e.note, e.cause, self.event_numbers().get(e.id, ""), k + 1])
 
 
     def export_epochs_csv(self, path):

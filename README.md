@@ -11,7 +11,7 @@ signal, and compare your scoring with algorithms that give a reason for every ep
 ![Leg movement after an obstructive apnea, with airflow, effort, oxygen and EEG on one time axis (synthetic demo data)](docs/screenshot.png)
 
 > Research and evaluation use. **Not a medical device and not a diagnosis.** The algorithms are not clinically validated:
-> they have mainly been tested on synthetic data. The doctor decides.
+> they have mainly been tested on synthetic data, and the sleep stager on 39 nights of healthy people. The doctor decides.
 
 ## Install
 
@@ -92,15 +92,31 @@ To sign and notarise, set `CODESIGN_IDENTITY` and `NOTARY_PROFILE` before `packa
 | Save the case | Ctrl+Shift+K |
 | Maths of the chosen signal | Ctrl+M |
 | Page | Left and right arrows |
+| Zoom in time | Pinch, or Cmd and scroll, or Cmd + and Cmd -. Cmd 0 goes back to one epoch |
+| Zoom to a stretch | Z, then drag. Z again to go back to marking |
+| Zoom to an event | Double-click it |
+| Enlarge one signal, and back | Double-click the signal, or E |
+| Height of one signal | Option and scroll on it, or Up and Down |
+| Why this stage | Cmd+Y |
 
 Dashed outline: algorithm mark waiting for review. Solid: drawn or accepted by a doctor. Dotted grey: rejected.
 Scoring saves next to the recording as `name.psgleg.json`, with a history of each change. It holds no patient name
 unless the file name does.
 
+## Why Wake, N1, N2, N3 or REM?
+
+The **Why stage** tab lists the AASM rules for all five stages in the current epoch, each with what was measured and whether it
+is met, says which rule decided, and why the other stages were not chosen. The waves behind it (alpha rhythm, spindles, K-complexes,
+slow waves, eye movements) are marked on the signals; click one in the list to zoom in. Set your own stage with the buttons below.
+
+The rules follow the AASM manual, but how a wave is detected is a design choice (`psgleg/aasm.py`). On 10 Sleep-EDF nights not used
+for setting the limits it agreed with the human scorer in 69 % of epochs (kappa 0.58). It misses about half of N1, N3 and REM, so
+use it as a second look, not as the answer.
+
 ## Human vs algorithm
 
-The sleep stager (`psgleg/staging.py`) writes a stage, a confidence and a reason for every epoch, for example
-"Slow waves over 75 µV in 38% of the epoch (N3 needs 20%)". Its stages are kept apart from yours and never
+The sleep stager (`psgleg/aasm.py`) writes a stage, a confidence and a reason for every epoch, for example
+"Slow waves over 75 µV fill 38% of the epoch (N3: at least 20%)". Its stages are kept apart from yours and never
 change them. The Compare tab shows agreement, Cohen's kappa, the confusion matrix and every epoch that differs.
 "Fill unscored epochs" copies its stages only into epochs you have not staged. The stager is a transparent
 baseline, not a validated scorer; its limits can be tuned in the Algorithms tab.

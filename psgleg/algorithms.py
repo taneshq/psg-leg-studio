@@ -304,8 +304,9 @@ BUILTIN = [LmEnvelope, LmPeak, LmTeager, Resp, Desat, Arousal]
 
 def load_all(folder=None):
     """Built-in algorithms plus the doctor's own files. Returns (dict, [problems])."""
+    from .aasm import AasmStager
     from .staging import STAGERS        # imported here: staging builds on this module
-    algos, problems = {c.id: c() for c in BUILTIN + STAGERS}, []
+    algos, problems = {c.id: c() for c in BUILTIN + [AasmStager] + STAGERS}, []
     for f in sorted(folder.glob("*.py")) if folder and folder.exists() else []:
         if f.name.startswith("_"):
             continue

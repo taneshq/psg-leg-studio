@@ -2,6 +2,37 @@
 
 Every change to the app gets an entry here, and the PRD status column is updated with it.
 
+## 0.4.0 (25 Dec 2026): zoom, explained AASM stages, numbered epochs and events
+
+### Added
+- **Zoom in time**, down to half a second: pinch on the trackpad, Cmd and scroll (both around the pointer), Zoom buttons,
+  Cmd +, Cmd -, Cmd 0 for one epoch, or drag across a stretch (Z). Double-click an event to zoom to it.
+- **Enlarge one signal** by double-clicking it (or E), and double-click again for all signals. Option and scroll changes the
+  height of the signal under the pointer.
+- **Why stage tab** (`aasm.py`, `stage_panel.py`, Cmd+Y). For every epoch: each AASM rule for Wake, N1, N2, N3 and REM with
+  the measured value, met or not, which rule decided, and what speaks against the other stages. A missing signal is shown as "?".
+- **New stager "AASM rules, explained"**. Finds alpha rhythm, spindles, K-complexes, slow waves, rapid eye movements and
+  chin tone, marks them on the signals, and applies the rules in order, including N2 and REM continuing from the epoch
+  before. It is now the default; the older band power stager stays in the Algorithms tab.
+- **Numbers.** Every epoch in the ruler is a coloured box with its number and stage, with a strong line between epochs and
+  every second one tinted. Epoch numbers run along the night overview. Events are numbered by type through the night, on the
+  signal and in the Events tab, where they are grouped under their epoch. The event CSV has new last columns `number` and `epoch`.
+
+### Changed
+- Cmd + and Cmd - now zoom in time (before: signal height, now Cmd+Option + and -). Redo is Shift+Cmd+Z only.
+
+### Fixed
+- Zooming was limited to fixed page lengths of 5 seconds or more.
+- Both stagers now work when the chin channel is stored as a slow level (1 Hz); before, the stager stopped with an error.
+- A chin channel that hardly changes all night is recognised as unusable instead of being read as relaxed.
+
+### Tests
+- 67 tests, 10 of them new.
+- Stager against human scoring, Sleep-EDF (39 nights, 20 healthy people, 42,307 epochs from 30 minutes before to 30 minutes
+  after sleep). Limits were set on 29 nights. On the 10 nights not used for that: 69 % agreement, kappa 0.58 (per night 0.44
+  to 0.76), against 42 % and 0.16 for the older stager. Right share per stage: Wake 73 %, N1 45 %, N2 85 %, N3 52 %, REM 51 %.
+  This is below what is usual between two human scorers. Two EEG leads and no patients with sleep disorders: not a clinical validation.
+
 ## 0.3.0 (25 Dec 2026): signal maths, leg movement cause, shared cases
 
 ### Added

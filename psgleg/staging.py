@@ -29,10 +29,12 @@ class Staging:
     confidence: list
     features: list
     params: dict = field(default_factory=dict)
+    marks: list = field(default_factory=list)       # [kind, start, end]: waves the stager found (aasm.NAMES)
+    leads: dict = field(default_factory=dict)       # kind: signal it was found on
 
     def to_dict(self):
         return dict(algo=self.algo, name=self.name, stages=self.stages, reasons=self.reasons,
-                    confidence=self.confidence, features=self.features, params=self.params)
+                    confidence=self.confidence, features=self.features, params=self.params, marks=self.marks, leads=self.leads)
 
     @classmethod
     def from_dict(cls, d):
@@ -86,6 +88,9 @@ def relative_level(rec, chans, lo, hi, n_ep, diff=False):
     xs = []
     for c in chans[:2]:
         _, x = rec.read(c.label)
+        if .45 * c.fs <= lo:        # stored as a slow level (chin tone at 1 Hz), not as a waveform
+            r = np.nanmean(np.abs(per_epoch(x, c.fs, n_ep)), 1)
+            return r / max(float(np.nanmedian(r)), 1e-9)
         xs.append((band(x, c.fs, lo, min(hi, .45 * c.fs), 2), c.fs))
     if diff and len(xs) == 2 and xs[0][1] == xs[1][1] and len(xs[0][0]) == len(xs[1][0]):
         x, fs = xs[0][0] - xs[1][0], xs[0][1]   # eye movements are out of phase, EEG spill-over is not
@@ -96,7 +101,7 @@ def relative_level(rec, chans, lo, hi, n_ep, diff=False):
 
 
 class RuleStager:
-    id, name, kind = "stage_rules", "Sleep stages: explainable rules", "STAGE"
+    id, name, kind = "stage_rules", "Sleep stages: band power (older, simpler)", "STAGE"
     about = ("Stages each 30 s epoch from EEG band power, AASM slow waves, eye movements and chin tone, "
              "and writes the reason for every epoch. Stored apart from the doctor's stages, for comparison. "
              "Not validated: a transparent baseline.")
