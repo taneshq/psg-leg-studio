@@ -2,6 +2,36 @@
 
 Every change to the app gets an entry here, and the PRD status column is updated with it.
 
+## 0.3.0 (25 Dec 2026): signal maths, leg movement cause, shared cases
+
+### Added
+- **Leg cause tab** (`legcause.py`, `legs_panel.py`). Every leg movement with the breathing, oxygen, arousal and rhythm
+  around it, and a pattern by fixed rules: breathing (OSA-type), periodic (PLM/RLS-type), both, or isolated. Uses scored
+  breathing events, or falls in airflow (30 % or more, 10 s or longer) where none is scored. Says so when breathing was not
+  recorded. The doctor judges each movement; the judgement is stored apart from the rules, and is undoable.
+  These rules are design choices on top of the 2026 standard's time window, and are not validated. They do not diagnose RLS.
+- **Maths tab** (`maths.py`, `maths_panel.py`, `plots.py`). For any signal and stretch of time, with an adjustable
+  filter: raw, filtered and size; spectrum and band powers; frequency over time; repeat interval (autocorrelation);
+  timing against another signal (cross-correlation). Each view states its method. Results can go into the epoch note.
+- **Save case** (File menu, toolbar, Ctrl+Shift+K; `casefile.py`, `case_dialog.py`). The doctor's conclusion,
+  confidence and reasoning, saved as a version. Optional zip for improving the algorithms, only after confirming
+  permission: stages, events, what the doctor changed in each algorithm's marks, leg movement evidence and
+  judgements, algorithm settings, and the signals as a de-identified EDF. Notes are left out unless included on purpose.
+- `python -m psgleg.casefile FOLDER` compares the algorithms with the doctors over a folder of cases.
+- View "Leg movement cause": legs, breathing, oxygen, pulse and two EEG signals.
+- Recognises DX1-DX2, SX1-SX2 and EMG1-EMG2 (CAP Sleep Database) as right leg, left leg and chin.
+- The report shows the doctor's conclusion and judgements. The event CSV has a new last column, `doctor_cause`.
+
+### Changed
+- Scoring file format 3 (leg causes, case, settings of each algorithm run). Formats 1 and 2 still open.
+
+### Fixed
+- The arousal detector could take the square root of a tiny negative number on real EEG and lose those samples.
+
+### Tests
+- 55 tests, 11 of them new. Also tried on one real recording (CAP Sleep Database brux1: legs and EEG, no airflow).
+  The breathing rules have so far only been tried on synthetic data.
+
 ## 0.2.0 (23 Dec 2026): PSG review for doctors
 
 From a leg movement tool to a review app for the whole PSG. PRD requirement IDs in brackets.

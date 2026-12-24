@@ -3,19 +3,24 @@ import argparse, os, sys, traceback
 from pathlib import Path
 import numpy as np
 from .qt import QtCore, QtGui, QtWidgets, Signal, Qt
-from . import APP_NAME, __version__, algorithms, linked, report, compare
+from . import APP_NAME, __version__, algorithms, casefile, linked, report, compare
 from .canvas import Canvas, Overview, RULER
 from .panels import EpochPanel, ComparePanel, VersionsPanel, AiPanel
+from .maths_panel import MathsPanel
+from .legs_panel import LegsPanel
+from .case_dialog import CaseDialog
 from .demo import ensure_demo
 from .edf import EdfError, ROLES
 from .epochs import EPOCH
 from .events import TYPES, RESP
 from .session import Session
+from .staging import pick_eeg
 
 K = Qt.Key
 VIEWS = {"All signals": None,
          "Leg movements": {"Leg L", "Leg R", "Leg L+R", "Arm EMG", "Chin EMG", "Airflow", "Nasal pressure", "SpO2", "Pulse", "ECG"},
          "OSA and breathing": {"Airflow", "Nasal pressure", "Snore", "Thorax", "Abdomen", "SpO2", "Pulse", "Leg L", "Leg R", "Leg L+R"},
+         "Leg movement cause": {"Leg L", "Leg R", "Leg L+R", "Airflow", "Nasal pressure", "Thorax", "Abdomen", "SpO2", "Pulse", "EEG"},
          "Sleep and arousal": {"EEG", "EOG", "Chin EMG", "Leg L", "Leg R", "Leg L+R", "ECG"}}
 
 
@@ -115,7 +120,9 @@ class Main(QtWidgets.QMainWindow):
         self.canvas.message.connect(lambda t: self.statusBar().showMessage(t, 9000))
         self.canvas.menu.connect(self.event_menu)
         self.canvas.moved.connect(self.on_move)
+        self.canvas.picked.connect(lambda lab: self.maths_panel.set_signal(lab))
         self.group = QtGui.QUndoGroup(self)
+        self._after = []        # calls waiting for the running task to end
         self.needs = []         # actions that need a recording
         self.build_signals()
         self.build_side()
@@ -162,6 +169,8 @@ class Main(QtWidgets.QMainWindow):
         self.tabs.setUsesScrollButtons(True)
         self.epoch_panel = self.add_tab(EpochPanel(self), "Epoch")
         self.events_page = self.add_tab(QtWidgets.QWidget(), "Events")
+        self.legs_panel = self.add_tab(LegsPanel(self), "Leg cause")
+        self.maths_panel = self.add_tab(MathsPanel(self), "Maths")
         self.compare_panel = self.add_tab(ComparePanel(self), "Compare")
         self.cmp = self.compare_panel.events
         # algorithms
@@ -266,6 +275,7 @@ class Main(QtWidgets.QMainWindow):
         A(f, "Export epochs as CSV (doctor vs algorithm)…", self.export_epochs)
         A(f, "Save report as PDF…", self.save_pdf)
         f.addSeparator()
+        A(f, "Save case…", self.save_case, "Ctrl+Shift+K")
         A(f, "Save version…", self.save_version, "Ctrl+Alt+S")
         f.addSeparator()
         A(f, "Reviewer name…", self.ask_reviewer, need=False)
@@ -301,6 +311,8 @@ class Main(QtWidgets.QMainWindow):
         A(ep, "Next disagreement with the algorithm", lambda: self.step_disagreement(1), "G")
         A(ep, "Previous disagreement", lambda: self.step_disagreement(-1), "Shift+G")
         A(ep, "Fill unscored epochs from the algorithm", self.copy_stages)
+
+        A(ep, "Maths of the chosen signal", lambda: self.show_tab(self.maths_panel), "Ctrl+M")
 
         v = m.addMenu("View")
         A(v, "Next page", lambda: self.page(1), ["Right", "PgDown", "Space"])
@@ -352,13 +364,16 @@ class Main(QtWidgets.QMainWindow):
         for t, d in (("Previous", -1), ("Next", 1)):
             b = tb.addAction(t); b.triggered.connect(lambda _=False, d=d: self.page(d)); self.needs.append(b)
         b = tb.addAction("Fit all signals"); b.triggered.connect(lambda: self.canvas.fit()); self.needs.append(b)
+        tb.addSeparator()
+        b = tb.addAction("Save case"); b.triggered.connect(lambda: self.save_case()); self.needs.append(b)
 
     def enable(self, on):
         for a in self.needs:
             a.setEnabled(on)
         cp, vp, ap = self.compare_panel, self.versions_panel, self.ai_panel
         for w in (self.run_btn, self.cmp_btn, self.avg_btn, self.pdf_btn, self.tool, self.win, self.view, *self.ev_btns,
-                  cp.run_btn, cp.copy_btn, vp.save_btn, vp.restore_btn, ap.explain_btn, ap.report_btn, self.epoch_panel):
+                  cp.run_btn, cp.copy_btn, vp.save_btn, vp.restore_btn, ap.explain_btn, ap.report_btn, self.epoch_panel,
+                  self.legs_panel, self.maths_panel):
             w.setEnabled(on)
 
     # --- files -------------------------------------------------------------------------
@@ -492,6 +507,37 @@ class Main(QtWidgets.QMainWindow):
             self.versions_panel.msg.setText(t)
             self.versions_panel.commit()
 
+    def save_case(self):
+        if not self.s or self.busy():
+            return
+        self.epoch_panel.save_note()
+        folder = self.settings.value("case_dir", "") or str(self.s.rec.path.parent / "Shared cases")
+        d = CaseDialog(self, self.s, folder)
+        if d.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self.finish_case(d.values(), d.sharing())
+
+    def finish_case(self, values, share):
+        """Saves the scoring and a version of it, then the de-identified copy if share is given."""
+        s = self.s
+        s.set_case(**values)
+        try:
+            v = s.commit("Case saved")
+        except OSError as e:
+            return self.error("Could not save the case", str(e))
+        if not self.save():
+            return
+        self.refresh_panels()
+        if not share:
+            return self.statusBar().showMessage(f"Case saved as version {v.n}, next to the recording.", 10000)
+        self.settings.setValue("case_dir", str(share["folder"]))
+        z, path = casefile.freeze(s), share["folder"] / f"{s.case['id']}.zip"
+
+        def done(p):
+            s.touched(f"Made a de-identified copy ({s.case['id']}), signals {'in' if share['signals'] else 'ex'}cluded, "
+                      f"notes {'in' if share['notes'] else 'ex'}cluded")
+            self.statusBar().showMessage(f"Case saved as version {v.n}. Copy for the algorithms: {p}", 20000)
+        self.start(lambda pr: casefile.export(s.rec, z, path, share["signals"], share["notes"], pr), done, "Making the de-identified copy")
+
     def save_pdf(self):
         p = self.ask_path("Save report", " leg report.pdf", "PDF (*.pdf)")
         if p:
@@ -542,10 +588,18 @@ class Main(QtWidgets.QMainWindow):
 
     def apply_view(self):
         want = VIEWS[self.view.currentText()]
-        self.canvas.visible = [c.label for c in self.s.rec.channels if want is None or c.role in want]
+        eeg = {c.label for c in pick_eeg(self.s.rec)} if self.view.currentText() == "Leg movement cause" else None
+        self.canvas.visible = [c.label for c in self.s.rec.channels if (want is None or c.role in want)
+                               and (eeg is None or c.role != "EEG" or c.label in eeg)]
         self.fill_tree()
         self.canvas.fit()
         self.refresh_panels()
+
+    def show_leg_context(self, t):
+        """Legs, breathing, oxygen and EEG on a 2 minute page around time t."""
+        self.view.setCurrentText("Leg movement cause"); self.apply_view()
+        self.win.setCurrentIndex(self.win.findData(120))
+        self.canvas.goto(t - 60)
 
     def pick_role(self, item, col):
         c = self.s.rec.by_label[item.text(0)]
@@ -553,7 +607,7 @@ class Main(QtWidgets.QMainWindow):
         if ok and r != c.role:
             self.s.set_role(c, r)
             self.canvas.ranges.pop(c.label, None)
-            self.fill_tree(); self.canvas.refresh()
+            self.fill_tree(); self.canvas.refresh(); self.refresh_panels()
 
     def show_channel(self, row, _):
         lab = self.link.item(row, 0).text()
@@ -673,6 +727,11 @@ class Main(QtWidgets.QMainWindow):
         return (self.run_btn, self.cmp_btn, self.avg_btn, self.compare_panel.run_btn, self.ai_panel.explain_btn,
                 self.ai_panel.report_btn)
 
+    def after_job(self, fn):
+        """Runs fn when the running task has ended."""
+        if fn not in self._after:
+            self._after.append(fn)
+
     def start(self, fn, done, text):
         if self.busy():
             return
@@ -694,6 +753,9 @@ class Main(QtWidgets.QMainWindow):
                 self.error("This did not finish", out["bad"])
             elif "ok" in out:
                 done(out["ok"])
+            waiting, self._after = self._after, []
+            for f in waiting:
+                f()
             j.deleteLater()
         j.finished.connect(end)
         j.start()
@@ -742,6 +804,7 @@ class Main(QtWidgets.QMainWindow):
 
         def done(found):
             n, kept = s.apply_algorithm(a, found)
+            s.algo_params[a.id] = p
             t = f"{a.name}: {n} events added for review."
             if kept:
                 t += f" {kept} were left out because you already reviewed that spot."
@@ -780,6 +843,7 @@ class Main(QtWidgets.QMainWindow):
             s.undo.beginMacro("Run all algorithms")
             n = sum(s.apply_algorithm(a, f)[0] for a, f, e in res if e is None and a.kind != "STAGE")
             s.undo.endMacro()
+            s.algo_params.update({a.id: {q.key: q.default for q in a.params} for a, _, e in res if e is None and a.kind != "STAGE"})
             for a, f, e in res:
                 if e is None and a.kind == "STAGE":
                     s.set_algo_staging(f)
@@ -850,11 +914,11 @@ class Main(QtWidgets.QMainWindow):
         self.redraw.start()
 
     def on_move(self):
-        if self.on_tab(self.epoch_panel):
+        if self.on_tab(self.epoch_panel) or self.on_tab(self.maths_panel):
             self.redraw.start()
 
     def on_select(self, e):
-        if e and not (self.on_tab(self.events_page) or self.on_tab(self.linked_page)):
+        if e and not any(map(self.on_tab, (self.events_page, self.linked_page, self.maths_panel, self.legs_panel))):
             self.show_tab(self.linked_page)
         elif self.on_tab(self.events_page):
             self.mark_row()

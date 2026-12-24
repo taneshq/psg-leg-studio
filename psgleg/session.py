@@ -8,9 +8,9 @@ from .edf import Recording
 from .events import Event, TYPES, STAGES
 from .epochs import EPOCH, clean_labels
 from .staging import Staging
-from . import __version__, rules, versions
+from . import __version__, casefile, rules, versions
 
-FORMAT_VERSION = 2      # 2 adds epoch labels and notes, algorithm stages, AI notes and the report summary
+FORMAT_VERSION = 3      # 2: epoch labels and notes, algorithm stages, AI notes, report summary. 3: leg causes, case, algorithm settings
 
 
 class _Events(QtGui.QUndoCommand):
@@ -63,6 +63,20 @@ class _EpochMeta(QtGui.QUndoCommand):
     def undo(self): self._set(self.old, "Undo: ")
 
 
+class _Case(QtGui.QUndoCommand):
+    """The doctor's conclusion about the case."""
+    def __init__(self, s, value):
+        super().__init__("Case conclusion")
+        self.s, self.new, self.old = s, value, dict(s.case)
+
+    def _set(self, v, word):
+        self.s.case = dict(v)
+        self.s.touched(word + self.text(), case={k: x for k, x in v.items() if k != "id"})
+
+    def redo(self): self._set(self.new, "")
+    def undo(self): self._set(self.old, "Undo: ")
+
+
 class _Restore(QtGui.QUndoCommand):
     """Replace the whole scoring with a snapshot (restoring a version)."""
     def __init__(self, s, text, state):
@@ -87,6 +101,8 @@ class Session(QtCore.QObject):
         self.algo_stages: dict[str, Staging] = {}     # kept apart from the doctor's stages
         self.ai_notes: list[dict] = []
         self.report_summary = ""                      # doctor-approved text for the report
+        self.case: dict = {}                          # id for shared copies, conclusion, confidence, text
+        self.algo_params: dict[str, dict] = {}        # settings of the last run of each algorithm
         self.audit = []
         self.undo = QtGui.QUndoStack(self)
         self.dirty = False
@@ -144,6 +160,18 @@ class Session(QtCore.QObject):
         if 0 <= i < len(self.stages) and text != self.epoch_notes.get(i, ""):
             self.undo.push(_EpochMeta(self, f"Epoch {i + 1} note", "epoch_notes", i, text))
 
+    def set_leg_cause(self, parts, cause):
+        """The doctor's judgement of one movement, stored on each of its single-leg marks. Judging counts as review."""
+        new = [e.edit(cause=cause, status="accepted" if e.status == "auto" else e.status) for e in parts]
+        if any(a != b for a, b in zip(parts, new)):
+            self.swap(f"Leg movement cause: {cause or 'cleared'}", parts, new)
+
+    def set_case(self, conclusion="", confidence="", text=""):
+        """Also gives the case its random id, which stays the same each time it is shared."""
+        new = dict(id=self.case.get("id") or casefile.new_case_id(), conclusion=conclusion, confidence=confidence, text=text)
+        if new != self.case:
+            self.undo.push(_Case(self, new))
+
     # --- algorithm stages ------------------------------------------------------
     def set_algo_staging(self, st: Staging):
         self.algo_stages[st.algo] = st
@@ -181,7 +209,8 @@ class Session(QtCore.QObject):
         return {"stages": list(self.stages), "events": [e.to_dict() for e in self.sorted()],
                 "epoch_labels": {str(k): v for k, v in sorted(self.epoch_labels.items())},
                 "epoch_notes": {str(k): v for k, v in sorted(self.epoch_notes.items())},
-                "roles": {c.label: c.role for c in self.rec.channels}, "report_summary": self.report_summary}
+                "roles": {c.label: c.role for c in self.rec.channels}, "report_summary": self.report_summary,
+                "case": dict(self.case)}
 
     def apply_snapshot(self, d, text):
         self.events = {e["id"]: Event.from_dict(e) for e in d["events"]}
@@ -189,6 +218,7 @@ class Session(QtCore.QObject):
         self.epoch_labels = {int(k): v for k, v in d.get("epoch_labels", {}).items()}
         self.epoch_notes = {int(k): v for k, v in d.get("epoch_notes", {}).items()}
         self.report_summary = d.get("report_summary", "")
+        self.case = {**d.get("case", {}), **({"id": self.case["id"]} if "id" in self.case else {})}
         for c in self.rec.channels:
             c.role = d.get("roles", {}).get(c.label, c.role)
         self.touched(text)
@@ -244,7 +274,7 @@ class Session(QtCore.QObject):
         d = {"format": "psg-leg-studio", "version": FORMAT_VERSION, "app": __version__, "recording": self.rec.path.name,
              "duration": self.rec.duration, "epoch": EPOCH, **self.snapshot(),
              "algorithm_stages": {k: v.to_dict() for k, v in self.algo_stages.items()},
-             "ai_notes": self.ai_notes, "audit": self.audit}
+             "algorithm_settings": self.algo_params, "ai_notes": self.ai_notes, "audit": self.audit}
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(tmp, path)
@@ -265,6 +295,7 @@ class Session(QtCore.QObject):
         self.algo_stages = {k: Staging.from_dict(v) for k, v in d.get("algorithm_stages", {}).items()}
         self.ai_notes = d.get("ai_notes", [])
         self.report_summary = d.get("report_summary", "")
+        self.case, self.algo_params = d.get("case", {}), d.get("algorithm_settings", {})
         for c in self.rec.channels:
             c.role = d.get("roles", {}).get(c.label, c.role)
         self.undo.clear()
@@ -324,14 +355,14 @@ class Session(QtCore.QObject):
             w = csv.writer(f)
             w.writerow(["start", "end", "duration", "clock", "type", "channel", "side", "status", "source", "stage",
                         "class", "bilateral", "arousal", "respiratory_related", "PLM_excluding_rr", "PLM_including_rr",
-                        "interval_excluding_rr", "interval_including_rr", "note"])
+                        "interval_excluding_rr", "interval_including_rr", "note", "doctor_cause"])
             for e in self.sorted():
                 m = info.get(e.id)
                 k = int(e.start // EPOCH)
                 w.writerow([f"{e.start:.3f}", f"{e.end:.3f}", f"{e.duration:.3f}", self.rec.clock(e.start), e.type,
                             e.channel, e.side, e.status, e.source, self.stages[k] if k < len(self.stages) else "?"]
                            + ([m.label(), m.bilateral, m.arousal, m.rr, bool(m.plm_excl), bool(m.plm_incl),
-                               num(m.imi_excl), num(m.imi_incl)] if m else [""] * 8) + [e.note])
+                               num(m.imi_excl), num(m.imi_incl)] if m else [""] * 8) + [e.note, e.cause])
 
 
     def export_epochs_csv(self, path):

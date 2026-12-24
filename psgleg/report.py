@@ -3,6 +3,8 @@ from html import escape
 import numpy as np
 from .qt import QtCore, QtGui, Qt
 from . import compare
+from .casefile import CONCLUSIONS
+from .legcause import CAUSES
 
 ROWS = [("Recommended", [
     ("PLMSI-rr", "PLMS index, respiratory-related movements excluded", "/h"),
@@ -81,6 +83,25 @@ def sleep_section(s):
     return "".join(h)
 
 
+def cause_section(s):
+    """The doctor's conclusion and judgements. Nothing if there are none."""
+    c, h = s.case, []
+    if c.get("conclusion"):
+        sure = f" (confidence: {c['confidence']})" if c.get("confidence") else ""
+        h.append(f"<p>Doctor's conclusion: <b>{escape(CONCLUSIONS.get(c['conclusion'], c['conclusion']))}</b>{escape(sure)}</p>")
+        if c.get("text"):
+            h.append(f"<p>{escape(c['text'])}</p>")
+    n = {}
+    for m in s.result().moves:
+        k = next((p.cause for p in m.parts if p.cause), "")
+        if k:
+            n[k] = n.get(k, 0) + 1
+    if n:
+        h.append(f"<p>Movements judged one by one by the doctor: {sum(n.values())} of {len(s.result().moves)}. "
+                 + ", ".join(f"{escape(CAUSES[k])}: {v}" for k, v in n.items() if k in CAUSES) + ".</p>")
+    return "<h3>Cause of the leg movements</h3>" + "".join(h) if h else ""
+
+
 def document(s):
     r, doc = s.result(), QtGui.QTextDocument()
     waiting = any(e.status == "auto" for e in s.events.values())
@@ -92,6 +113,7 @@ def document(s):
     h.append("<h2>Leg movements</h2>")
     if r.warnings:
         h.append("<p><b>Check before use</b></p><ul>" + "".join(f"<li>{escape(w)}</li>" for w in r.warnings) + "</ul>")
+    h.append(cause_section(s))
     for title, rows in ROWS:
         h.append(f"<h3>{title}</h3><table width='100%' cellpadding='3'>")
         for k, name, unit in rows:

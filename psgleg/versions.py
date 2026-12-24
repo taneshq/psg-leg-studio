@@ -81,6 +81,7 @@ def diff(old: dict, new: dict, limit=12) -> dict:
         added=len(en.keys() - eo.keys()), removed=len(eo.keys() - en.keys()),
         edited=sum(1 for k in en.keys() & eo.keys() if en[k] != eo[k]),
         labels_changed=sum(1 for k in keys(lo) | keys(ln) if lo.get(str(k), []) != ln.get(str(k), [])),
+        case_changed=int({**old.get("case", {}), "id": ""} != {**new.get("case", {}), "id": ""}),
         notes_changed=sum(1 for k in keys(no) | keys(nn) if no.get(str(k), "") != nn.get(str(k), "")))
 
 
@@ -90,7 +91,8 @@ def describe(d: dict) -> str:
         ex = ", ".join(f"epoch {i + 1} {a} to {b}" for i, a, b in d["stages"][:5])
         parts.append(f"{d['stages_changed']} sleep stages changed ({ex}{', …' if d['stages_changed'] > 5 else ''})")
     for k, word in (("added", "events added"), ("removed", "events removed"), ("edited", "events edited"),
-                    ("labels_changed", "epochs with changed labels"), ("notes_changed", "epoch notes changed")):
+                    ("labels_changed", "epochs with changed labels"), ("notes_changed", "epoch notes changed"),
+                    ("case_changed", "case conclusion changed")):
         if d[k]:
             parts.append(f"{d[k]} {word}")
     return "; ".join(parts) if parts else "No differences."

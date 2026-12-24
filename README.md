@@ -47,6 +47,8 @@ set `CODESIGN_IDENTITY` and `NOTARY_PROFILE` before the build script.
 | Next / previous disagreement with the algorithm | G / Shift+G |
 | Ask the AI about this epoch | Ctrl+I |
 | Save a version | Ctrl+Alt+S |
+| Save the case | Ctrl+Shift+K |
+| Maths of the chosen signal | Ctrl+M |
 | Page | Left and right arrows |
 
 Dashed outline: algorithm mark waiting for review. Solid: drawn or accepted by a doctor. Dotted grey: rejected.
@@ -60,6 +62,24 @@ The sleep stager (`psgleg/staging.py`) writes a stage, a confidence and a reason
 change them. The Compare tab shows agreement, Cohen's kappa, the confusion matrix and every epoch that differs.
 "Fill unscored epochs" copies its stages only into epochs you have not staged. The stager is a transparent
 baseline, not a validated scorer; its limits can be tuned in the Algorithms tab.
+
+## RLS-type or OSA-type leg movement?
+
+Both look the same on the leg signal. The **Leg cause** tab lines each movement up with airflow, effort, oxygen and EEG,
+lists the evidence for each side, and names the pattern by the fixed rules in `psgleg/legcause.py`. You then judge it
+yourself. RLS is diagnosed from the patient's history: the tab shows patterns, not a diagnosis. Without an airflow signal
+it marks the result as unknown.
+
+## Signal maths
+
+The **Maths** tab (Ctrl+M) works on the signal you click: filter, size, spectrum, frequency over time, repeat interval, and
+timing against another signal. Each view says how it is calculated, and the numbers can go into the epoch note.
+
+## Save case
+
+File > Save case (Ctrl+Shift+K) keeps your conclusion and saves a version next to the recording. If the recording may be
+used for it, it also makes a zip for improving the algorithms, without file name, patient fields, date or your name. The
+app does not send it. `python -m psgleg.casefile FOLDER` compares algorithms and doctors over a folder of such cases.
 
 ## Versions
 

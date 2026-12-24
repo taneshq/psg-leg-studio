@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Product | PSG Leg Studio, a Mac app for reviewing and annotating polysomnography (PSG) recordings |
-| Version of this document | 2.0, 23 Dec 2026, written for app 0.2.0 |
+| Version of this document | 2.1, 25 Dec 2026, written for app 0.3.0 |
 | Owner | SomnaLab founder |
 | Status | Working draft. The status column in section 7 is updated with every release, as the CHANGELOG is. |
 
@@ -59,9 +59,12 @@ versions of the scoring, compare them and go back to any of them.
 5. Run the algorithms: event detectors and the explainable sleep stager. Their output is kept apart.
 6. Open **Compare**: epoch-by-epoch agreement, Cohen's kappa, confusion matrix, and a list of every disagreement
    with the algorithm's reason and the doctor's note. Click a row to go to the epoch.
-7. Ask the AI to explain an epoch or a disagreement, or to draft the report summary. Edit, then accept.
-8. Save a version ("first pass", "after second read", "signed off"). Compare versions and restore one if needed.
-9. Export the report (PDF) and the events (CSV).
+7. Open **Leg cause** to see what each leg movement goes with (breathing, a periodic series, both, neither) and judge it.
+   Open **Maths** to check any signal: filter, spectrum, repeat interval, timing against another signal.
+8. Ask the AI to explain an epoch or a disagreement, or to draft the report summary. Edit, then accept.
+9. Save a version ("first pass", "after second read", "signed off"). Compare versions and restore one if needed.
+10. Save the case with a conclusion and, if permitted, a de-identified copy for improving the algorithms.
+11. Export the report (PDF) and the events (CSV).
 
 ## 6. AI in the product
 
@@ -116,6 +119,35 @@ Status: **Done** (in the app and tested), **Partial**, **Planned**.
 | G7 | Copy algorithm stages into unscored epochs only, as one undoable step | Done |
 | G8 | Add own algorithms from a folder | Done |
 | G9 | Validated staging model (trained on Sleep-EDF / SomnaScore data) | Planned |
+
+### Leg movement cause
+
+| ID | Requirement | Status |
+| --- | --- | --- |
+| L1 | Evidence around every leg movement: breathing, oxygen, arousal, rhythm, on one time axis | Done |
+| L2 | Pattern by fixed, stated rules: breathing, periodic, both, isolated | Done |
+| L3 | Finds airflow drops that nobody scored; says so when breathing was not recorded | Done |
+| L4 | Doctor's judgement per movement, stored apart from the rules, undoable | Done |
+| L5 | Rules checked on real nights with airflow, oxygen and both legs, against doctors | Planned |
+
+### Signal maths
+
+| ID | Requirement | Status |
+| --- | --- | --- |
+| M1 | Adjustable filter; raw, filtered and size of any signal | Done |
+| M2 | Spectrum with band powers, and frequency over time | Done |
+| M3 | Repeat interval, and timing against another signal | Done |
+| M4 | Every view states its method; results can go into the epoch note | Done |
+
+### Cases for improving the algorithms
+
+| ID | Requirement | Status |
+| --- | --- | --- |
+| D1 | Save case: conclusion, confidence, reasoning, saved as a version | Done |
+| D2 | De-identified zip, only after permission is confirmed; notes left out by default; never sent by the app | Done |
+| D3 | Records what the doctor changed in each algorithm's marks, and the algorithm's settings | Done |
+| D4 | Compare algorithms with doctors over a folder of cases (`python -m psgleg.casefile`) | Done |
+| D5 | Agreed way for doctors to hand cases over | Planned |
 
 ### AI
 
@@ -177,19 +209,26 @@ psgleg/
   ai.py          Local model client and prompts
   linked.py      How other signals behave around an event
   report.py      Report and PDF
+  maths.py       Filters, spectrum, repeats, lag
+  legcause.py    What each leg movement goes with
+  casefile.py    De-identified case zip, and comparison over many cases
+  plots.py       Stacked plots with a shared axis
+  maths_panel.py, legs_panel.py, case_dialog.py   Maths tab, Leg cause tab, Save case
   canvas.py      Trace view and overview hypnogram
   panels.py      Side panels: Epoch, Compare, Versions, AI
   main.py        Main window, menus, background jobs
 ```
 
-Scoring file `name.psgleg.json` (format version 2): roles, doctor stages, epoch labels and notes, events,
-algorithm stages with reasons, AI notes, change log. Versions live next to it in `name.psgleg.versions/`.
+Scoring file `name.psgleg.json` (format version 3): roles, doctor stages, epoch labels and notes, events,
+algorithm stages with reasons, leg causes, case conclusion, algorithm settings, AI notes, change log. Versions live next to it in `name.psgleg.versions/`.
 
 ## 11. Risks
 
 | Risk | Mitigation |
 | --- | --- |
 | The rule-based stager is mistaken for a validated scorer | Labelled "not validated" everywhere; its reasons are visible; planned validation on Sleep-EDF (G9) |
+| Leg cause patterns are read as a diagnosis, or are wrong on real nights | The tab says RLS is diagnosed from the history; evidence is shown; only tried on synthetic breathing so far (L5) |
+| A shared case identifies a patient | Header, date and annotations removed, notes opt-in, permission required. Signals themselves stay sensitive: store them securely |
 | AI states something wrong with confidence | Gets only measured facts, output is a draft, the doctor edits and accepts |
 | PyQt6 licence (GPL) | Commercial licence or PySide6 before sale |
 | Leg rules written from page proofs | Recheck against the published paper |

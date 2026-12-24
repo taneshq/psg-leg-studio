@@ -23,6 +23,9 @@ def guess_role(label, dim=""):
         left = has("l", "left", "lat", "lleg", "legl", "1", "tibl", "leg1", "plml", "tal") or "left" in s
         right = has("r", "right", "rat", "rleg", "legr", "2", "tibr", "leg2", "plmr", "tar") or "right" in s
         return "Leg L" if left and not right else "Leg R" if right and not left else "Leg L+R"
+    if re.fullmatch(r"dx ?1 dx ?2|tib(ial\w*)? dx", s): return "Leg R"      # Italian: destra, sinistra (CAP Sleep Database)
+    if re.fullmatch(r"sx ?1 sx ?2|tib(ial\w*)? sx", s): return "Leg L"
+    if re.fullmatch(r"emg ?1 emg ?2", s): return "Chin EMG"
     if has("arm", "fdi", "fds", "edb"): return "Arm EMG"
     if re.search(r"\b(ecg|ekg)", s): return "ECG"
     if re.search(r"\b(eog|loc|roc|e1|e2)", s): return "EOG"
@@ -154,6 +157,29 @@ class Recording:
                         continue
                     out += [(on, dur, t.decode("utf-8", "replace").strip()) for t in p[1:] if t.strip()]
         return sorted(out)
+
+
+def write_deidentified(rec, out):
+    """Copies a recording to the open binary file `out` without patient, recording, date or free-text fields.
+    The annotation channel is left out, since it can hold typed names. Clock time and signals are unchanged."""
+    with open(rec.path, "rb") as f:
+        h = f.read(256)
+        ns = int(h[252:256])
+        sh = f.read(256 * ns)
+    keep, at = [c.index for c in rec.channels], 0
+    head = b"0".ljust(8) + b"X X X X".ljust(80) + b"Startdate X X X X".ljust(80) + b"01.01.85" + h[176:184]
+    head += str(256 * (len(keep) + 1)).encode().ljust(8) + b" " * 44 + str(rec.nrec).encode().ljust(8)
+    head += h[244:252] + str(len(keep)).encode().ljust(4)
+    for w, blank in ((16, 0), (80, 1), (8, 0), (8, 0), (8, 0), (8, 0), (8, 0), (80, 0), (8, 0), (32, 1)):
+        for i in keep:                                      # blank: transducer and reserved text
+            head += b" " * w if blank else sh[at * ns + i * w: at * ns + (i + 1) * w]
+        at += w
+    out.write(head)
+    cols = np.concatenate([np.arange(c.offset, c.offset + c.n) for c in rec.channels])
+    step = max(1, 8_000_000 // rec._mm.shape[1])
+    for r in range(0, rec.nrec, step):
+        out.write(np.asarray(rec._mm[r:r + step])[:, cols].tobytes())
+        yield min(1.0, (r + step) / rec.nrec)
 
 
 def write_edf(path, signals, rec_dur=1.0, start=datetime(2026, 1, 1, 22, 0)):

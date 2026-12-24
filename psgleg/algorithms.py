@@ -186,19 +186,20 @@ class Resp:
         w = int(4 * self.FS)
         return ndimage.maximum_filter1d(x, w) - ndimage.minimum_filter1d(x, w)
 
+    def ratio(self, rec, c):
+        """Breathing amplitude against the 70th percentile of the 2 minutes before, at 10 Hz."""
+        w = int(120 * self.FS)
+        a = self.amplitude(rec, c)
+        small = ndimage.percentile_filter(a[::10], 70, size=max(3, w // 10), origin=max(0, w // 20 - 1),
+                                          mode="nearest")
+        return a / np.maximum(np.interp(np.arange(len(a)), np.arange(len(small)) * 10, small), 1e-9)
+
     def run(self, rec, p, progress=lambda f: None):
         flow = rec.roles("Airflow") or rec.roles("Nasal pressure")
         hflow = rec.roles("Nasal pressure") or flow
         if not flow:
             raise ValueError("No airflow or nasal pressure channel is set.")
-        fs, w = self.FS, int(120 * self.FS)
-
-        def ratio(c):
-            a = self.amplitude(rec, c)
-            small = ndimage.percentile_filter(a[::10], 70, size=max(3, w // 10), origin=max(0, w // 20 - 1),
-                                              mode="nearest")
-            ref = np.interp(np.arange(len(a)), np.arange(len(small)) * 10, small)
-            return a / np.maximum(ref, 1e-9)
+        fs, ratio = self.FS, lambda c: self.ratio(rec, c)
         ra = ratio(flow[0]); progress(.3)
         rh = ratio(hflow[0]) if hflow[0] is not flow[0] else ra; progress(.5)
         effort = [ratio(c) for c in rec.roles("Thorax", "Abdomen")]; progress(.7)
@@ -283,7 +284,7 @@ class Arousal:
         fs, n, rs = 4.0, int(rec.duration * 4), []
         for i, c in enumerate(ch):
             x = rec.read(c.label)[1]
-            y = np.sqrt(moving_mean(band(x, c.fs, 8, 30) ** 2, c.fs))
+            y = np.sqrt(np.maximum(0, moving_mean(band(x, c.fs, 8, 30) ** 2, c.fs)))     # rounding can dip under 0
             y = np.interp(np.arange(n) / fs, np.arange(len(y)) / c.fs, y)
             cs = np.concatenate(([0], np.cumsum(y)))
             k = np.arange(n)

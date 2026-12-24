@@ -39,6 +39,7 @@ class Canvas(QtWidgets.QAbstractScrollArea):
     selected = Signal(object)       # Event or None
     moved = Signal()                # view time changed
     message = Signal(str)
+    picked = Signal(str)            # signal the doctor clicked on
     menu = Signal(object, object)   # Event, global position
 
     def __init__(self):
@@ -377,6 +378,7 @@ class Canvas(QtWidgets.QAbstractScrollArea):
         if not lab:
             return
         self.channel = lab
+        self.picked.emit(lab)
         if x < GUTTER:
             self.viewport().update()
             return

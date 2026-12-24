@@ -42,6 +42,7 @@ class Event:
     source: str = "doctor"  # "doctor", "import" or the algorithm id
     note: str = ""
     id: str = ""
+    cause: str = ""         # leg movements: what the doctor thinks it goes with (legcause.CAUSES)
 
     def __post_init__(self):
         if self.type not in TYPES:
