@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import importlib.util, traceback
 import numpy as np
 from scipy import signal, ndimage
+from .edf import NO_SCALE
 from .events import Event
 
 
@@ -70,6 +71,14 @@ def leg_channels(rec):
     if not legs:
         raise ValueError("No leg channel is set. Give the leg EMG channels the role Leg L or Leg R "
                          "in the Signals panel.")
+    legs = [c for c in legs if c.unit != NO_SCALE]
+    if not legs:
+        raise ValueError("The leg channels in this file have no usable voltage scale, so the 8 µV rule for leg movements cannot be checked.")
+    slow = [c for c in legs if 0 < c.low_pass < 30]
+    legs = [c for c in legs if c not in slow]
+    if not legs:
+        raise ValueError(f"The leg channels were recorded with a {slow[0].low_pass:g} Hz low-pass filter ({', '.join(c.label for c in slow)}). Leg "
+                         "EMG lies mostly between 10 and 100 Hz, so the muscle signal is gone and leg movements cannot be detected.")
     return [(c, {"Leg L": "L", "Leg R": "R"}.get(c.role, "B")) for c in legs]
 
 

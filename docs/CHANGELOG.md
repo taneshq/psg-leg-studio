@@ -2,6 +2,36 @@
 
 Every change to the app gets an entry here, and the PRD status column is updated with it.
 
+## 0.5.0 (25 Dec 2026): import from SOMNOmedics DOMINO
+
+### Added
+- **Import scoring from a DOMINO text export** (File menu, `domino.py`): sleep profile, all scored events and user markers from a
+  folder of .txt files. Shows what it found, and what would be replaced, before anything changes. Handles midnight and warns
+  when the dates differ. Undo takes it back, and importing twice adds nothing twice.
+- Events that belong to no recorded signal, and markers, are named along the top of the signals. The Events tab shows a marker's text.
+- Imported breathing events, arousals and desaturations go on the airflow, EEG or SpO2 signal when one was recorded.
+- Channel names of two open PhysioNet databases are recognised: CAP Sleep Database (Italian: Flusso, TORACE, ADDDOME, TIB Sx, TIB Dx)
+  and St Vincent's (Lefteye, RightEye, EMG, C3A2, ribcage).
+
+### Changed
+- Slow waves, K-complexes and spindles are measured on a lead against the ear or mastoid (C4-A1) when there is one, as AASM asks.
+  Between two scalp leads (Fp2-F4) slow waves look too small.
+- The report warns when no leg movements are marked: leg indices of 0 mean nothing if the legs were not recorded or scored.
+
+### Fixed
+- Leg channels recorded with a low-pass filter under 30 Hz (it is in the EDF header) are refused with the reason. Before, slow
+  artefact on such a channel gave thousands of false leg movements.
+- Signals whose voltage scale was lost in the export are shown without a unit, and are not staged or scored for leg movements.
+  Before, every epoch of such a file was called N1.
+- Imported stages whose epochs start exactly half an epoch off were rounded unevenly, which left out some epochs and doubled others.
+  This affected every import (EDF+, CSV). Now each stage moves the same way.
+
+### Tests
+- 108 tests, 41 of them new, with made-up files. Also tried on one real DOMINO export: event counts match the files.
+- First try on patients, CAP Sleep Database, one night each, stages against the experts: sdb1 kappa 0.39, sdb3 0.29, plm8 0.39. N3 is
+  mostly missed (0 %, 23 %, 8 % found): these nights have no frontal lead against the ear.
+- St Vincent's ucddb003, breathing events: 186 of the experts' 305 found, and 192 of the app's 226 confirmed.
+
 ## 0.4.0 (25 Dec 2026): zoom, explained AASM stages, numbered epochs and events
 
 ### Added

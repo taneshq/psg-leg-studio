@@ -8,6 +8,7 @@ import os, re
 import numpy as np
 
 UV = {"uv": 1.0, "µv": 1.0, "μv": 1.0, "microv": 1.0, "mv": 1e3, "v": 1e6, "nv": 1e-3}
+NO_SCALE = "(no scale)"      # unit of a voltage signal whose size in the file cannot be a real voltage
 ROLES = ["EEG", "EOG", "Chin EMG", "Leg L", "Leg R", "Leg L+R", "Arm EMG", "ECG", "Airflow",
          "Nasal pressure", "Snore", "Thorax", "Abdomen", "SpO2", "Pulse", "Position", "Other"]
 
@@ -20,22 +21,23 @@ def guess_role(label, dim=""):
     if has("pulse", "pr", "hr", "h r", "heart rate", "pulse rate"): return "Pulse"
     if re.search(r"\b(chin|ment|submental)", s): return "Chin EMG"
     if re.search(r"\b([lr]?leg|[lr]?tib|[lr]?plm|lat|rat|[lr]at|anterior|ta)\w*\b", s) and not has("ref"):
-        left = has("l", "left", "lat", "lleg", "legl", "1", "tibl", "leg1", "plml", "tal") or "left" in s
-        right = has("r", "right", "rat", "rleg", "legr", "2", "tibr", "leg2", "plmr", "tar") or "right" in s
+        left = has("l", "left", "sx", "lat", "lleg", "legl", "1", "tibl", "leg1", "plml", "tal") or "left" in s
+        right = has("r", "right", "dx", "rat", "rleg", "legr", "2", "tibr", "leg2", "plmr", "tar") or "right" in s
         return "Leg L" if left and not right else "Leg R" if right and not left else "Leg L+R"
     if re.fullmatch(r"dx ?1 dx ?2|tib(ial\w*)? dx", s): return "Leg R"      # Italian: destra, sinistra (CAP Sleep Database)
     if re.fullmatch(r"sx ?1 sx ?2|tib(ial\w*)? sx", s): return "Leg L"
     if re.fullmatch(r"emg ?1 emg ?2", s): return "Chin EMG"
+    if s == "emg": return "Chin EMG"          # a single EMG with no place named is the chin (St Vincent's database)
     if has("arm", "fdi", "fds", "edb"): return "Arm EMG"
     if re.search(r"\b(ecg|ekg)", s): return "ECG"
-    if re.search(r"\b(eog|loc|roc|e1|e2)", s): return "EOG"
+    if re.search(r"\b(eog|loc|roc|e1|e2|(left|right) ?eye)", s): return "EOG"
     if re.search(r"snor|\bmic", s): return "Snore"
     if re.search(r"nasal|\bpress|cannula|ptaf", s): return "Nasal pressure"
-    if re.search(r"flow|therm|airflow", s): return "Airflow"
-    if re.search(r"tho|chest|\brc\b", s): return "Thorax"
-    if re.search(r"abd", s): return "Abdomen"
+    if re.search(r"flow|therm|fluss|termist", s): return "Airflow"
+    if re.search(r"tho|torac|chest|ribcage|\brc\b", s): return "Thorax"
+    if re.search(r"abd|add+ome", s): return "Abdomen"
     if re.search(r"\bpos|body", s): return "Position"
-    if re.search(r"\b(eeg|fp?[z0-9]+|a?f[z0-9]+|c[pz0-9]+|p[oz0-9]+|o[z12]|t[p0-9]+|m[12]|a[12])\b", s):
+    if re.search(r"\b(eeg|fp?[z0-9]+|a?f[z0-9]+|c[pz0-9]+|p[oz0-9]+|o[z12]|t[p0-9]+|m[12]|a[12]|[cfo][34z]?[12]?[am][12])\b", s):
         return "EEG"
     return "Other"
 
@@ -53,6 +55,7 @@ class Channel:
     scale: float        # multiplies the physical value (to microvolts for voltages)
     unit: str
     role: str
+    low_pass: float = 0.0        # Hz, from the header; 0 when it does not say
 
 
 class EdfError(Exception):
@@ -92,6 +95,7 @@ class Recording:
         def col(at, w):
             return [txt(sh[at * ns + i * w: at * ns + (i + 1) * w]) for i in range(ns)]
         labels, dims = col(0, 16), col(96, 8)
+        lows = [re.search(r"LP:\s*([\d.]+)\s*Hz", t, re.I) for t in col(136, 80)]
         pmin, pmax, dmin, dmax = (list(map(float, col(a, 8))) for a in (104, 112, 120, 128))
         nsamp = list(map(int, col(216, 8)))
         total = sum(nsamp)
@@ -112,13 +116,15 @@ class Recording:
                 role = guess_role(labels[i])
                 volt = k is not None and role in ("EEG", "EOG", "Chin EMG", "Leg L", "Leg R", "Leg L+R",
                                                   "Arm EMG", "ECG", "Other")
+                lost = volt and abs(pmax[i] - pmin[i]) * k < 5      # full range under 5 µV: an export without calibration
                 name = labels[i] or f"Channel {i + 1}"
                 seen[name] = seen.get(name, 0) + 1
                 if seen[name] > 1:
                     name = f"{name} ({seen[name]})"
                 self.channels.append(Channel(i, name, dims[i], nsamp[i] / self.rec_dur, nsamp[i], off,
-                                             gain, pmin[i] - dmin[i] * gain, k if volt else 1.0,
-                                             "µV" if volt else dims[i], role))
+                                             gain, pmin[i] - dmin[i] * gain, k if volt and not lost else 1.0,
+                                             NO_SCALE if lost else "µV" if volt else dims[i], role,
+                                             float(lows[i][1]) if lows[i] else 0.0))
             off += nsamp[i]
         self.by_label = {c.label: c for c in self.channels}
 

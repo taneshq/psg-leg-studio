@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, os, sys, traceback
+import argparse, html, os, sys, traceback
 from pathlib import Path
 import numpy as np
 from .qt import QtCore, QtGui, QtWidgets, Signal, Qt
@@ -7,6 +7,7 @@ from . import APP_NAME, __version__, algorithms, casefile, linked, online, repor
 from .canvas import Canvas, Overview, RULER, STAGE_BACK
 from .panels import EpochPanel, ComparePanel, VersionsPanel, AiPanel
 from .maths_panel import MathsPanel
+from . import domino
 from .legs_panel import LegsPanel
 from .stage_panel import StagePanel
 from .case_dialog import CaseDialog
@@ -276,6 +277,7 @@ class Main(QtWidgets.QMainWindow):
         f.addSeparator()
         A(f, "Import scoring from the EDF+ file", self.import_edf)
         A(f, "Import scoring from CSV…", self.import_csv)
+        A(f, "Import scoring from a DOMINO text export…", self.import_domino)
         A(f, "Export events as CSV…", self.export_csv)
         A(f, "Export epochs as CSV (doctor vs algorithm)…", self.export_epochs)
         A(f, "Save report as PDF…", self.save_pdf)
@@ -489,6 +491,9 @@ class Main(QtWidgets.QMainWindow):
     def imported(self, r):
         ev, st, skip = r
         t = f"Imported {len(ev)} events and {len(st)} sleep epochs."
+        n = skip.pop("already imported", 0)
+        if n:
+            t += f"\n\n{n} events were already imported and were not added again."
         if skip:
             names = ", ".join(list(skip)[:8])
             t += f"\n\nNot recognised and left out: {sum(skip.values())} marks ({names})."
@@ -507,6 +512,38 @@ class Main(QtWidgets.QMainWindow):
                 self.imported(self.s.import_csv(p))
             except (ValueError, OSError) as e:
                 self.error("Could not import this file", str(e))
+
+    def import_domino(self):
+        d = QtWidgets.QFileDialog.getExistingDirectory(self, "Choose the folder with the exported .txt files", str(self.s.rec.path.parent))
+        if d:
+            self.load_domino(d)
+
+    def load_domino(self, folder):
+        """Shows what the export holds, and imports it after the doctor confirms."""
+        s = self.s
+        try:
+            x = domino.read(folder, s.rec.start, s.rec.duration)
+        except (ValueError, OSError) as e:
+            return self.error("Could not import this folder", str(e))
+        t = [f"{x.stages} sleep epochs" + (f" ({x.empty} without a stage are left as not staged)" if x.empty else "")]
+        t += [f"{n} x {k}" for k, n in x.counts.most_common()] + ([f"{x.markers} markers, as notes"] if x.markers else [])
+        for n, w in ((x.outside, "outside the recording"), (x.unread, "that could not be read")):
+            if n:
+                t.append(f"{n} line{'s' * (n > 1)} {w} left out")
+        t = "<br>".join(html.escape(q) for q in t)
+        if abs(x.shift) > .5:
+            t += (f"<p>The epochs of the export start {abs(x.shift):.0f} s {'before' if x.shift > 0 else 'after'} the ones here. Each stage goes to "
+                  "the nearest epoch here, so stage changes can be off by that much. Events keep their exact time.</p>")
+        for w in x.warnings:
+            t += f"<p><b>{html.escape(w)}</b></p>"
+        n = sum(v != "?" for v in s.stages)
+        t += "<p>These become your scoring" + (f", and <b>replace the stages you have set</b> ({n} epochs are staged now)" if n and x.stages else "") + ". Undo takes the import back.</p>"
+        if self.confirm("Import this scoring?", t):
+            self.imported(s.import_marks(x.marks, "DOMINO export"))
+
+    def confirm(self, title, text):
+        b = QtWidgets.QMessageBox.StandardButton
+        return QtWidgets.QMessageBox.question(self, title, text, b.Yes | b.Cancel) == b.Yes
 
     def ask_path(self, title, suffix, kind):
         p, _ = QtWidgets.QFileDialog.getSaveFileName(self, title, str(self.s.rec.path.with_suffix("")) + suffix, kind)
@@ -1023,7 +1060,7 @@ class Main(QtWidgets.QMainWindow):
                 self.list.setItem(i, 0, it); self.list.setSpan(i, 0, 1, 5)
                 continue
             for j, t in enumerate((f"{e.type}{' ' + e.side if e.side else ''} {number.get(e.id, '')}".strip(), self.s.rec.clock(e.start),
-                                   f"{e.duration:.1f} s", cls.get(e.id, ""), "imported" if e.source == "import" and e.status == "manual" else words[e.status])):
+                                   f"{e.duration:.1f} s", cls.get(e.id, ""), e.note if e.type == "NOTE" and e.note else "imported" if e.source == "import" and e.status == "manual" else words[e.status])):
                 it = QtWidgets.QTableWidgetItem(t)
                 if j == 0:
                     it.setData(Qt.ItemDataRole.UserRole, e.id)

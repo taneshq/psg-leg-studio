@@ -306,6 +306,7 @@ class Canvas(QtWidgets.QAbstractScrollArea):
             for e in live:
                 if e.channel == lab:
                     self.draw_event(p, e, y, labels.get(e.id), numbers.get(e.id))
+        self.draw_loose(p, sorted((e for e in live if e.channel not in self.s.rec.by_label), key=lambda e: e.start), numbers)
         if self.waves:
             self.draw_waves(p, first, last, top, t1)
         self.draw_borders(p, H, t1)
@@ -330,6 +331,22 @@ class Canvas(QtWidgets.QAbstractScrollArea):
                 p.drawLine(QtCore.QPointF(self.x_of(t), RULER), QtCore.QPointF(self.x_of(t), H))
         p.restore()
         self.draw_frame(p, W, H, first, last, top, small, t1, step)
+
+    def draw_loose(self, p, events, numbers):
+        """Names of events that belong to no recorded signal (imported, or markers), along the top, up to three rows."""
+        ends, fm = [0.0] * 3, p.fontMetrics()
+        for e in events:
+            t = (e.note or "Note") if e.type == "NOTE" else f"{e.type} {numbers.get(e.id, '')}"
+            x = max(GUTTER + 2.0, self.x_of(e.start))
+            w = fm.horizontalAdvance(t) + 6
+            row = next((i for i, z in enumerate(ends) if x >= z), None)
+            if row is None:
+                continue
+            ends[row] = x + w + 4
+            box = QtCore.QRectF(x, RULER + 2 + row * 15, w, 14)
+            p.fillRect(box, QtGui.QColor(255, 255, 255, 225))
+            p.setPen(QtGui.QColor(TYPES[e.type][2]))
+            p.drawText(box, Qt.AlignmentFlag.AlignCenter, t)
 
     def draw_borders(self, p, H, t1):
         """A strong line where one epoch ends and the next begins."""

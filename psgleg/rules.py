@@ -153,6 +153,8 @@ def analyse(events, stages=None, epoch=30.0, duration=0.0):
     short = sum(1 for e in live if e.type == "LM" and not is_lm(e))
     if short:
         warnings.append(f"{short} leg events shorter than 0.5 s are not LM and were left out.")
+    if not lms:
+        warnings.append("No leg movements are marked. If the legs were not recorded or not scored, the leg results below mean nothing.")
     if any(e.side == "B" for e in lms):
         warnings.append("Both legs share one channel, so bilateral rules cannot be applied "
                         "and results are not fully comparable.")

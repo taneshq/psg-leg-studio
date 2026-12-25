@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Product | PSG Leg Studio, a Mac app for reviewing and annotating polysomnography (PSG) recordings |
-| Version of this document | 2.2, 25 Dec 2026, written for app 0.4.0 |
+| Version of this document | 2.3, 25 Dec 2026, written for app 0.5.0 |
 | Owner | SomnaLab founder |
 | Status | Working draft. The status column in section 7 is updated with every release, as the CHANGELOG is. |
 
@@ -108,6 +108,7 @@ Status: **Done** (in the app and tested), **Partial**, **Planned**.
 | A4 | **Epoch labels** from a list (artefact, uncertain, arousal-rich, teaching case, REM without atonia, and more) and custom labels | Done |
 | A5 | **Epoch notes** in free text, shown in the epoch ruler and the compare table | Done |
 | A7 | **Events numbered** by type through the night, and grouped by epoch in the list and the CSV | Done |
+| A8 | **Import a SOMNOmedics DOMINO text export**: stages, events, markers, with a preview. Tried on one real export | Done |
 | A6 | Import scoring from EDF+ annotations and CSV; export CSV | Done |
 
 ### Algorithms and comparison
@@ -124,7 +125,7 @@ Status: **Done** (in the app and tested), **Partial**, **Planned**.
 | G8 | Add own algorithms from a folder | Done |
 | G10 | **Why this stage**: every AASM rule for Wake, N1, N2, N3 and REM per epoch, measured value, met or not, why not the others | Done |
 | G11 | Waves behind a stage (alpha, spindles, K-complexes, slow waves, eye movements) marked on the signals | Done |
-| G12 | Stager measured against human scoring (Sleep-EDF, healthy people): kappa 0.58 on 10 unseen nights. Patients not yet tried | Partial |
+| G12 | Stager measured against human scoring (Sleep-EDF, healthy people): kappa 0.58 on 10 unseen nights. Three patients (CAP): kappa 0.29 to 0.39, N3 mostly missed | Partial |
 | G9 | Validated staging model (trained on Sleep-EDF / SomnaScore data) | Planned |
 
 ### Leg movement cause
@@ -221,6 +222,7 @@ psgleg/
   versions.py    Named versions, hash chain, diff, restore
   algorithms.py  Event detectors and agreement
   aasm.py        Wave detectors, AASM rules in order, and the reasons for and against each stage
+  domino.py      Import of DOMINO text exports
   staging.py     Older band power stager
   compare.py     Human vs algorithm statistics
   rules.py       Leg movement rules (2026 standards)

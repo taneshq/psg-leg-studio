@@ -314,14 +314,15 @@ class Session(QtCore.QObject):
 
     def import_marks(self, marks, what):
         """marks: (start, duration, text, channel). Returns (events, epochs, skipped texts)."""
-        ev, st, skipped = [], {}, {}
+        ev, st, skipped, twice = [], {}, {}, 0
+        have = {(e.type, round(e.start, 2), round(e.end, 2), e.note) for e in self.events.values() if e.source == "import"}
         for on, dur, text, ch in marks:
             s = parse_stage(text)
             if s:
-                for k in range(int(round(on / EPOCH)), int(round((on + max(dur, EPOCH)) / EPOCH))):
+                for k in range(math.floor(on / EPOCH + .5), math.floor((on + max(dur, EPOCH)) / EPOCH + .5)):     # always halves up
                     st[k] = s
                 continue
-            typ = parse_type(text)
+            typ = "NOTE" if text.startswith("Marker: ") else parse_type(text)
             if not typ or dur <= 0 or on < 0 or on >= self.rec.duration:
                 skipped[text] = skipped.get(text, 0) + 1
                 continue
@@ -334,13 +335,24 @@ class Session(QtCore.QObject):
                 if ch not in self.rec.by_label:
                     c = self.rec.roles({"L": "Leg L", "R": "Leg R"}.get(side, "Leg L+R"))
                     ch = c[0].label if c else ch
-            ev.append(Event(typ, on, min(on + dur, self.rec.duration), ch, side, "manual", "import",
-                            "" if text in TYPES else text))
-        if ev or st:
+            if ch not in self.rec.by_label:          # the kind of signal such an event is scored on, if recorded
+                roles = {"DESAT": ["SpO2"], "AROUSAL": ["EEG"]}.get(typ, ["Nasal pressure", "Airflow"] if TYPES[typ][1] == "resp" else [])
+                ch = next((c.label for r in roles for c in self.rec.roles(r)), ch)
+            e = Event(typ, on, min(on + dur, self.rec.duration), ch, side, "manual", "import",
+                      "" if text in TYPES else text.removeprefix("Marker: "))
+            key = (e.type, round(e.start, 2), round(e.end, 2), e.note)
+            if key in have:                          # the same file imported again
+                twice += 1
+                continue
+            have.add(key)
+            ev.append(e)
+        if ev or any(0 <= k < len(self.stages) and self.stages[k] != v for k, v in st.items()):      # else no empty undo step
             self.undo.beginMacro(f"Import {what}")
             self.swap(f"Import {len(ev)} events", (), ev)
             self.set_stages(st)
             self.undo.endMacro()
+        if twice:
+            skipped["already imported"] = twice
         return ev, st, skipped
 
     def import_csv(self, path):

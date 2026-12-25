@@ -18,17 +18,20 @@ import re
 import numpy as np
 from scipy import ndimage, signal
 from .algorithms import Param, band, fill_gaps, moving_mean, runs
+from .edf import NO_SCALE
 from .epochs import EPOCH
-from .staging import BANDS, Staging, pick_eeg
+from .staging import BANDS, Staging, need_scale, pick_eeg, to_ear
 
 FS = 100
 STAGES = ("W", "N1", "N2", "N3", "R")
 NAMES = {"alpha": "Alpha rhythm", "spindle": "Sleep spindle", "k": "K-complex", "slow": "Slow wave", "rem": "Rapid eye movement"}
 
 
-def pick(rec, *patterns):
-    """First EEG lead whose name fits one of the patterns, in their order; any EEG otherwise."""
+def pick(rec, *patterns, ear=False):
+    """First EEG lead whose name fits one of the patterns, in their order; any EEG otherwise. ear: when some leads were
+    recorded against an ear or mastoid, choose among those (wave size matters)."""
     eeg = [c for c in rec.roles("EEG") if c.fs >= 64]
+    eeg = [c for c in eeg if ear and to_ear(c)] or eeg
     for p in patterns:
         for c in eeg:
             if re.search(p, c.label.lower()):
@@ -98,7 +101,7 @@ def find_spindles(x, k):
 def find_rem(rec, uv):
     """Rapid eye movements. With two eye channels their difference is used: the eyes move opposite ways there, while EEG
     waves reach both alike and cancel. Returns (spans, channel) or (None, '')."""
-    ch = [c for c in rec.roles("EOG") if c.fs >= 40]
+    ch = [c for c in rec.roles("EOG") if c.fs >= 40 and c.unit != NO_SCALE]
     if not ch:
         return None, ""
     x = read100(rec, ch[0])
@@ -158,9 +161,10 @@ class AasmStager:
 
 def measure(rec, p, progress=lambda f: None):
     n_ep = int(np.ceil(rec.duration / EPOCH))
-    front, mid, back = pick(rec, r"\bf[34]\b", r"\bfp?z\b", r"\bf"), pick(rec, r"\bc[34]\b", r"\bcz\b"), pick(rec, r"\bo[12]\b", r"\boz\b", r"\bp")
+    front, mid, back = pick(rec, r"\bf[34]([am][12])?\b", r"\bfp?z\b", r"\bf", ear=True), pick(rec, r"\bc[34]", r"\bcz", ear=True), pick(rec, r"\bo[12]\b", r"\boz\b", r"\bp")
     if front is None:
         raise ValueError("No EEG channel sampled at 64 Hz or more is set. Set the role EEG in the Signals panel.")
+    need_scale(rec.roles("EEG"))
     sig = {}
     for c in (front, mid, back):
         if c.label not in sig:

@@ -173,6 +173,12 @@ everything a doctor reviewed.
 **Add your own:** Algorithms > Open algorithms folder, copy `_example.py` to a new name, edit, then Reload algorithms.
 The packaged app includes numpy and scipy only. For a PyTorch or ONNX model, add it to `requirements.txt` and rebuild.
 
+## Import from SOMNOmedics DOMINO
+
+File > Import scoring from a DOMINO text export, then choose the folder with the exported .txt files. It reads the sleep profile,
+all scored events and the user markers (as notes), and shows what it found before anything changes. It matches by clock time, and
+warns if the export and the recording have different dates. Curves and body position are not read. Tried on one real export.
+
 ## CSV import
 
 Columns `start`, `duration` (or `end`), `type`, `channel`, in seconds from the start of the recording. Types can be the codes
@@ -182,7 +188,6 @@ in `psgleg/events.py` or common names such as "Obstructive Apnea", "Limb Movemen
 
 - Reads continuous EDF and EDF+. Not BDF, EDF+D or vendor formats: export those to EDF first.
 - No video.
-- The sleep stager has no AASM context rules (for example, N2 continuing until a K-complex-free arousal) yet.
 
 ## Licence
 

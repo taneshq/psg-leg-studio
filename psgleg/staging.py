@@ -14,6 +14,7 @@ import re, warnings
 import numpy as np
 from scipy import signal
 from .algorithms import Param, band
+from .edf import NO_SCALE
 from .epochs import EPOCH
 
 BANDS = {"delta": (.5, 4), "theta": (4, 8), "alpha": (8, 12), "sigma": (12, 15), "beta": (15, 30)}
@@ -41,11 +42,23 @@ class Staging:
         return cls(**{k: d[k] for k in cls.__dataclass_fields__ if k in d})
 
 
+def to_ear(c):
+    """Recorded against an ear or mastoid (C4-A1, F3-M2), as AASM asks. Between two scalp leads slow waves look too small."""
+    return bool(re.search(r"[am][12]\b", c.label.lower()))
+
+
 def pick_eeg(rec, n=2):
     """Central leads first (C3/C4), then frontal, then any EEG fast enough for 30 Hz."""
     eeg = [c for c in rec.roles("EEG") if c.fs >= 64]
     rank = lambda c: (0 if re.search(r"\bc[34]\b", c.label.lower()) else 1 if re.search(r"\bf[34z]\b", c.label.lower()) else 2)
-    return sorted(eeg, key=rank)[:n]
+    return sorted(eeg, key=lambda c: (not to_ear(c), rank(c)))[:n]
+
+
+def need_scale(eeg):
+    """Slow waves are judged by their size, so without microvolts there is no honest N3, and no staging."""
+    if all(c.unit == NO_SCALE for c in eeg):
+        raise ValueError("The EEG in this file has no usable voltage scale, so the 75 µV rule for slow waves cannot be checked. "
+                         "The signals can be viewed, but not staged.")
 
 
 def per_epoch(x, fs, n_ep):
@@ -116,6 +129,7 @@ class RuleStager:
         eeg = pick_eeg(rec)
         if not eeg:
             raise ValueError("No EEG channel sampled at 64 Hz or more is set. Set the role EEG in the Signals panel.")
+        need_scale(eeg)
         rel, sw = eeg_features(rec, eeg, n_ep); progress(.5)
         eog = relative_level(rec, rec.roles("EOG"), .5, 5, n_ep, diff=True); progress(.7)
         chin = relative_level(rec, rec.roles("Chin EMG"), 10, 100, n_ep); progress(.9)
